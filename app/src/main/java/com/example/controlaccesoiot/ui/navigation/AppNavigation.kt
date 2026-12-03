@@ -42,6 +42,7 @@ import com.example.controlaccesoiot.ui.login.LoginScreen
 import com.example.controlaccesoiot.ui.login.LoginViewModel
 import com.example.controlaccesoiot.ui.sensors.SensorsScreen
 import com.example.controlaccesoiot.ui.sensors.SensorsViewModel
+import com.example.controlaccesoiot.ui.splash.SplashScreen
 import com.example.controlaccesoiot.ui.users.UsersScreen
 import com.example.controlaccesoiot.ui.users.UsersViewModel
 
@@ -62,14 +63,22 @@ fun AppNavigation(
     repository: AccesoRepository
 ) {
     val navController = rememberNavController()
-    val startDestination = remember {
-        if (sessionManager.isLoggedIn()) "main" else "login"
-    }
 
     NavHost(
         navController = navController,
-        startDestination = startDestination
+        startDestination = "splash"
     ) {
+        composable("splash") {
+            SplashScreen(
+                onFinished = {
+                    val target = if (sessionManager.isLoggedIn()) "main" else "login"
+                    navController.navigate(target) {
+                        popUpTo("splash") { inclusive = true }
+                    }
+                }
+            )
+        }
+
         composable("login") {
             val loginViewModel: LoginViewModel = viewModel(
                 factory = LoginViewModel.Factory(repository)
