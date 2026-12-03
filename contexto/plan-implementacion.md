@@ -89,13 +89,13 @@ app/src/main/java/com/example/controlaccesoiot/
 - [x] Switch rápido + selector de estado por fila (`ACTIVO`, `INACTIVO`, `PERDIDO`, `BLOQUEADO`) reflejándose de inmediato en AWS.
 
 ### Fase 5: Gestión de Usuarios (Solo Admin) e Historial de Accesos
-- [ ] **CRUD de Usuarios (`UsersScreen` - Solo `ADMIN`):**
+- [x] **CRUD de Usuarios (`UsersScreen` - Solo `ADMIN`):**
   - Listar residentes del departamento diferenciando al `ADMIN` de los `OPERADOR`.
   - **Agregar** nuevo operador (validando regla de 1 solo administrador por departamento).
   - **Modificar** datos / estado (`ACTIVO`, `INACTIVO`, `BLOQUEADO`).
   - **Eliminar** usuario con diálogo de confirmación (impidiendo eliminar al administrador único).
-- [ ] **Historial de Accesos (`HistoryScreen` - `ADMIN` y `OPERADOR`):**
-  - Lista cronológica (`LazyColumn`) con pull-to-refresh y filtros (`Todos`, `Permitido`, `Denegado`).
+- [x] **Historial de Accesos (`HistoryScreen` - `ADMIN` y `OPERADOR`):**
+  - Lista cronológica (`LazyColumn`) con pull-to-refresh (`PullToRefreshBox`) y filtros (`Todos`, `PERMITIDO`, `DENEGADO`).
   - Mostrar usuario, dispositivo/sensor (o `"App - Llavero digital"`), tipo de evento, resultado y fecha/hora.
 
 ### Fase 6: Integración End-to-End y Pruebas en Smartphone Físico

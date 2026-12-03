@@ -34,6 +34,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.controlaccesoiot.data.local.SessionManager
 import com.example.controlaccesoiot.data.repository.AccesoRepository
 import com.example.controlaccesoiot.ui.history.HistoryScreen
+import com.example.controlaccesoiot.ui.history.HistoryViewModel
 import com.example.controlaccesoiot.ui.home.HomeScreen
 import com.example.controlaccesoiot.ui.home.HomeViewModel
 import com.example.controlaccesoiot.ui.login.LoginScreen
@@ -41,6 +42,7 @@ import com.example.controlaccesoiot.ui.login.LoginViewModel
 import com.example.controlaccesoiot.ui.sensors.SensorsScreen
 import com.example.controlaccesoiot.ui.sensors.SensorsViewModel
 import com.example.controlaccesoiot.ui.users.UsersScreen
+import com.example.controlaccesoiot.ui.users.UsersViewModel
 
 private enum class MainTab(
     val label: String,
@@ -106,9 +108,17 @@ private fun MainShell(
     val homeViewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.Factory(repository)
     )
+    val historyViewModel: HistoryViewModel = viewModel(
+        factory = HistoryViewModel.Factory(repository)
+    )
     val isAdmin = sessionManager.isAdmin()
     val sensorsViewModel: SensorsViewModel? = if (isAdmin) {
         viewModel(factory = SensorsViewModel.Factory(repository))
+    } else {
+        null
+    }
+    val usersViewModel: UsersViewModel? = if (isAdmin) {
+        viewModel(factory = UsersViewModel.Factory(repository))
     } else {
         null
     }
@@ -171,11 +181,13 @@ private fun MainShell(
                     userName = userName,
                     userRole = userRole
                 )
-                MainTab.HISTORY -> HistoryScreen()
+                MainTab.HISTORY -> HistoryScreen(viewModel = historyViewModel)
                 MainTab.SENSORS -> if (isAdmin && sensorsViewModel != null) {
                     SensorsScreen(viewModel = sensorsViewModel)
                 }
-                MainTab.USERS -> if (isAdmin) UsersScreen()
+                MainTab.USERS -> if (isAdmin && usersViewModel != null) {
+                    UsersScreen(viewModel = usersViewModel)
+                }
             }
         }
     }
