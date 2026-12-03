@@ -3,6 +3,8 @@ package com.example.controlaccesoiot.ui.users
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,12 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
@@ -38,7 +40,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,18 +51,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.controlaccesoiot.data.model.Usuario
+import com.example.controlaccesoiot.ui.components.StatusBadge
+import com.example.controlaccesoiot.ui.components.StatusMessageBanner
+import com.example.controlaccesoiot.ui.theme.AppTheme
 
 private val ESTADOS_USUARIO = listOf("ACTIVO", "INACTIVO", "BLOQUEADO")
-private val GreenFg = Color(0xFF1B8E3E)
-private val GreenBg = Color(0xFFDDF5E3)
-private val RedFg = Color(0xFFC62828)
-private val RedBg = Color(0xFFFDE2E2)
 
 @Composable
 fun UsersScreen(
@@ -71,6 +71,7 @@ fun UsersScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingUser by remember { mutableStateOf<Usuario?>(null) }
     var deletingUser by remember { mutableStateOf<Usuario?>(null) }
+    val statusColors = AppTheme.statusColors
 
     LaunchedEffect(Unit) {
         viewModel.loadUsers()
@@ -95,7 +96,7 @@ fun UsersScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Gestión de Usuarios",
                         style = MaterialTheme.typography.titleLarge,
@@ -114,20 +115,20 @@ fun UsersScreen(
 
             if (uiState.feedbackMessage != null) {
                 Spacer(modifier = Modifier.height(8.dp))
-                BannerAviso(
+                StatusMessageBanner(
                     text = uiState.feedbackMessage!!,
-                    containerColor = GreenBg,
-                    contentColor = GreenFg,
+                    containerColor = statusColors.successContainer,
+                    contentColor = statusColors.onSuccessContainer,
                     onDismiss = viewModel::clearMessages
                 )
             }
 
             if (uiState.errorMessage != null) {
                 Spacer(modifier = Modifier.height(8.dp))
-                BannerAviso(
+                StatusMessageBanner(
                     text = uiState.errorMessage!!,
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    containerColor = statusColors.dangerContainer,
+                    contentColor = statusColors.onDangerContainer,
                     onDismiss = viewModel::clearMessages
                 )
             }
@@ -220,11 +221,14 @@ fun UsersScreen(
                         viewModel.eliminarUsuario(user) { deletingUser = null }
                     },
                     enabled = uiState.deletingUserId == null,
-                    colors = ButtonDefaults.buttonColors(containerColor = RedFg)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = statusColors.dangerSolid,
+                        contentColor = statusColors.onDangerSolid
+                    )
                 ) {
                     if (uiState.deletingUserId != null) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = statusColors.onDangerSolid,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(16.dp)
                         )
@@ -245,6 +249,7 @@ fun UsersScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UserCard(
     usuario: Usuario,
@@ -252,10 +257,11 @@ private fun UserCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val statusColors = AppTheme.statusColors
     val isAdmin = usuario.rol.equals("ADMIN", ignoreCase = true)
     val (estadoBg, estadoFg) = when (usuario.estado.uppercase()) {
-        "ACTIVO" -> GreenBg to GreenFg
-        "BLOQUEADO" -> RedBg to RedFg
+        "ACTIVO" -> statusColors.successContainer to statusColors.onSuccessContainer
+        "BLOQUEADO" -> statusColors.dangerContainer to statusColors.onDangerContainer
         else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -272,29 +278,37 @@ private fun UserCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 ) {
                     Icon(
                         imageVector = if (isAdmin) Icons.Default.AdminPanelSettings else Icons.Default.Person,
                         contentDescription = null,
                         tint = if (isAdmin) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
                     )
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = usuario.nombre,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = usuario.email,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (!usuario.otrosDatos.isNullOrBlank()) {
                             Text(
                                 text = usuario.otrosDatos,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -304,34 +318,25 @@ private fun UserCard(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Surface(
-                        color = if (isAdmin) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = usuario.rol,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                    Surface(color = estadoBg, shape = RoundedCornerShape(6.dp)) {
-                        Text(
-                            text = usuario.estado,
-                            color = estadoFg,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
+                    StatusBadge(
+                        text = usuario.rol,
+                        containerColor = if (isAdmin) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = if (isAdmin) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    StatusBadge(
+                        text = usuario.estado,
+                        containerColor = estadoBg,
+                        contentColor = estadoFg
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 TextButton(onClick = onEdit, enabled = !isDeleting) {
                     Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -342,7 +347,7 @@ private fun UserCard(
                     TextButton(
                         onClick = onDelete,
                         enabled = !isDeleting,
-                        colors = ButtonDefaults.textButtonColors(contentColor = RedFg)
+                        colors = ButtonDefaults.textButtonColors(contentColor = statusColors.onDangerContainer)
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -354,6 +359,7 @@ private fun UserCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UserFormDialog(
     title: String,
@@ -376,7 +382,12 @@ private fun UserFormDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -419,7 +430,10 @@ private fun UserFormDialog(
                 )
 
                 Text(text = "Estado", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     ESTADOS_USUARIO.forEach { option ->
                         FilterChip(
                             selected = estado == option,
@@ -437,7 +451,7 @@ private fun UserFormDialog(
             ) {
                 if (isSaving) {
                     CircularProgressIndicator(
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(16.dp)
                     )
@@ -452,39 +466,4 @@ private fun UserFormDialog(
             }
         }
     )
-}
-
-@Composable
-private fun BannerAviso(
-    text: String,
-    containerColor: Color,
-    contentColor: Color,
-    onDismiss: () -> Unit
-) {
-    Surface(
-        color = containerColor,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = text,
-                color = contentColor,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Cerrar",
-                    tint = contentColor,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-    }
 }

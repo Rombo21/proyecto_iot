@@ -1,5 +1,6 @@
 package com.example.controlaccesoiot.ui.history
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,14 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,7 +26,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -36,17 +34,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.controlaccesoiot.data.model.EventoAcceso
+import com.example.controlaccesoiot.ui.components.StatusBadge
+import com.example.controlaccesoiot.ui.components.StatusMessageBanner
+import com.example.controlaccesoiot.ui.theme.AppTheme
 import com.example.controlaccesoiot.util.DateFormatter
 
 private val FILTROS_HISTORIAL = listOf("TODOS", "PERMITIDO", "DENEGADO")
-private val GreenFg = Color(0xFF1B8E3E)
-private val GreenBg = Color(0xFFDDF5E3)
-private val RedFg = Color(0xFFC62828)
-private val RedBg = Color(0xFFFDE2E2)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,6 +51,7 @@ fun HistoryScreen(
     viewModel: HistoryViewModel
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val statusColors = AppTheme.statusColors
 
     LaunchedEffect(Unit) {
         viewModel.loadEventos(isPullRefresh = false)
@@ -69,7 +67,7 @@ fun HistoryScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Historial de Accesos",
                     style = MaterialTheme.typography.titleLarge,
@@ -92,7 +90,9 @@ fun HistoryScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FILTROS_HISTORIAL.forEach { filtro ->
@@ -108,32 +108,12 @@ fun HistoryScreen(
 
         if (uiState.errorMessage != null) {
             Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = uiState.errorMessage!!,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = viewModel::clearError, modifier = Modifier.size(24.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Cerrar",
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
+            StatusMessageBanner(
+                text = uiState.errorMessage!!,
+                containerColor = statusColors.dangerContainer,
+                contentColor = statusColors.onDangerContainer,
+                onDismiss = viewModel::clearError
+            )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -177,9 +157,10 @@ fun HistoryScreen(
 
 @Composable
 private fun EventoCard(evento: EventoAcceso) {
+    val statusColors = AppTheme.statusColors
     val allowed = evento.resultado.equals("PERMITIDO", ignoreCase = true)
-    val badgeBg = if (allowed) GreenBg else RedBg
-    val badgeFg = if (allowed) GreenFg else RedFg
+    val badgeBg = if (allowed) statusColors.successContainer else statusColors.dangerContainer
+    val badgeFg = if (allowed) statusColors.onSuccessContainer else statusColors.onDangerContainer
 
     val dispositivo = if (!evento.codigoSensor.isNullOrBlank()) {
         "${evento.sensorTipo ?: "RFID"} • UID: ${evento.codigoSensor}"
@@ -200,7 +181,9 @@ private fun EventoCard(evento: EventoAcceso) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 ) {
                     Icon(
                         imageVector = if (allowed) Icons.Default.CheckCircle else Icons.Default.Cancel,
@@ -210,19 +193,17 @@ private fun EventoCard(evento: EventoAcceso) {
                     Text(
                         text = evento.usuarioNombre ?: "Visitante / No identificado",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Surface(color = badgeBg, shape = RoundedCornerShape(8.dp)) {
-                    Text(
-                        text = evento.resultado,
-                        color = badgeFg,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
+                StatusBadge(
+                    text = evento.resultado,
+                    containerColor = badgeBg,
+                    contentColor = badgeFg
+                )
             }
 
             Spacer(modifier = Modifier.height(6.dp))

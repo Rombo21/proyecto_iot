@@ -19,12 +19,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Refresh
@@ -43,7 +42,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,19 +57,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.controlaccesoiot.data.model.Sensor
 import com.example.controlaccesoiot.data.model.Usuario
+import com.example.controlaccesoiot.ui.components.StatusBadge
+import com.example.controlaccesoiot.ui.components.StatusMessageBanner
+import com.example.controlaccesoiot.ui.theme.AppTheme
 
 private val ESTADOS_SENSOR = listOf("ACTIVO", "INACTIVO", "PERDIDO", "BLOQUEADO")
 private val FILTROS_SENSOR = listOf("TODOS") + ESTADOS_SENSOR
-
-private val GreenFg = Color(0xFF1B8E3E)
-private val GreenBg = Color(0xFFDDF5E3)
-private val AmberFg = Color(0xFFB45309)
-private val AmberBg = Color(0xFFFEF3C7)
-private val RedFg = Color(0xFFC62828)
-private val RedBg = Color(0xFFFDE2E2)
 
 @Composable
 fun SensorsScreen(
@@ -79,6 +74,7 @@ fun SensorsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
+    val statusColors = AppTheme.statusColors
 
     LaunchedEffect(Unit) {
         viewModel.loadData()
@@ -103,7 +99,7 @@ fun SensorsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Gestión de Sensores RFID",
                         style = MaterialTheme.typography.titleLarge,
@@ -132,27 +128,27 @@ fun SensorsScreen(
                     FilterChip(
                         selected = uiState.filtroEstado == filtro,
                         onClick = { viewModel.setFiltroEstado(filtro) },
-                        label = { Text(filtro) }
+                        label = { Text(if (filtro == "TODOS") "Todos" else filtro) }
                     )
                 }
             }
 
             if (uiState.feedbackMessage != null) {
                 Spacer(modifier = Modifier.height(8.dp))
-                MessageBanner(
+                StatusMessageBanner(
                     text = uiState.feedbackMessage!!,
-                    containerColor = GreenBg,
-                    contentColor = GreenFg,
+                    containerColor = statusColors.successContainer,
+                    contentColor = statusColors.onSuccessContainer,
                     onDismiss = viewModel::clearMessages
                 )
             }
 
             if (uiState.errorMessage != null) {
                 Spacer(modifier = Modifier.height(8.dp))
-                MessageBanner(
+                StatusMessageBanner(
                     text = uiState.errorMessage!!,
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    containerColor = statusColors.dangerContainer,
+                    contentColor = statusColors.onDangerContainer,
                     onDismiss = viewModel::clearMessages
                 )
             }
@@ -216,6 +212,7 @@ fun SensorsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SensorCard(
     sensor: Sensor,
@@ -239,7 +236,9 @@ private fun SensorCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 ) {
                     Icon(
                         imageVector = if (sensor.tipo.equals("LLAVERO", ignoreCase = true)) {
@@ -250,40 +249,37 @@ private fun SensorCard(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary
                     )
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = sensor.codigoSensor,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${sensor.tipo} • ${sensor.usuarioNombre ?: "Sin usuario asignado"}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                Surface(
-                    color = badgeBg,
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = sensor.estado,
-                        color = badgeFg,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
+                StatusBadge(
+                    text = sensor.estado,
+                    containerColor = badgeBg,
+                    contentColor = badgeFg
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(
@@ -351,7 +347,12 @@ private fun AddSensorDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         title = { Text("Registrar nuevo sensor") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = codigo,
                     onValueChange = { codigo = it.uppercase() },
@@ -366,7 +367,7 @@ private fun AddSensorDialog(
                     text = "Tipo de dispositivo",
                     style = MaterialTheme.typography.labelMedium
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("TARJETA", "LLAVERO").forEach { option ->
                         FilterChip(
                             selected = tipo == option,
@@ -404,6 +405,8 @@ private fun AddSensorDialog(
                     ) {
                         Text(
                             text = selectedUser?.let { "${it.nombre} (${it.rol})" } ?: "Sin asignar",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         Icon(Icons.Default.ArrowDropDown, contentDescription = null)
@@ -439,7 +442,7 @@ private fun AddSensorDialog(
             ) {
                 if (isSaving) {
                     CircularProgressIndicator(
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(16.dp)
                     )
@@ -457,46 +460,12 @@ private fun AddSensorDialog(
 }
 
 @Composable
-private fun MessageBanner(
-    text: String,
-    containerColor: Color,
-    contentColor: Color,
-    onDismiss: () -> Unit
-) {
-    Surface(
-        color = containerColor,
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = text,
-                color = contentColor,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Cerrar",
-                    tint = contentColor,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun sensorBadgeColors(estado: String): Pair<Color, Color> {
+    val statusColors = AppTheme.statusColors
     return when (estado.uppercase()) {
-        "ACTIVO" -> GreenBg to GreenFg
-        "PERDIDO" -> AmberBg to AmberFg
-        "BLOQUEADO" -> RedBg to RedFg
+        "ACTIVO" -> statusColors.successContainer to statusColors.onSuccessContainer
+        "PERDIDO" -> statusColors.warningContainer to statusColors.onWarningContainer
+        "BLOQUEADO" -> statusColors.dangerContainer to statusColors.onDangerContainer
         else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
     }
 }
