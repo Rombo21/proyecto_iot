@@ -4,44 +4,30 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import com.example.controlaccesoiot.data.local.SessionManager
+import com.example.controlaccesoiot.data.remote.RetrofitClient
+import com.example.controlaccesoiot.data.repository.AccesoRepository
+import com.example.controlaccesoiot.ui.navigation.AppNavigation
 import com.example.controlaccesoiot.ui.theme.ControlAccesoIoTTheme
 
 class MainActivity : ComponentActivity() {
+
+    private val sessionManager by lazy { SessionManager(applicationContext) }
+    private val repository by lazy {
+        val apiService = RetrofitClient.createApiService(sessionManager)
+        AccesoRepository(apiService, sessionManager)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             ControlAccesoIoTTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+                AppNavigation(
+                    sessionManager = sessionManager,
+                    repository = repository
+                )
             }
         }
-    }
-}
-
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    ControlAccesoIoTTheme {
-        Greeting("Android")
     }
 }

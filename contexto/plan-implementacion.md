@@ -61,19 +61,19 @@ app/src/main/java/com/example/controlaccesoiot/
 ## Fases de Desarrollo
 
 ### Fase 1: Capa de Datos, Red y Sesión
-- [ ] Agregar dependencias en `libs.versions.toml` y `app/build.gradle.kts` y sincronizar Gradle.
-- [ ] Configurar permisos y `usesCleartextTraffic` en `AndroidManifest.xml`.
-- [ ] Crear modelos en `data/model/` alineados con el JSON del backend AWS.
-- [ ] Implementar `RetrofitClient` y `ApiService` (configurable con la IP pública de EC2).
-- [ ] Implementar `SessionManager` (`SharedPreferences`) para persistir sesión, rol e `id_departamento`.
+- [x] Agregar dependencias en `libs.versions.toml` y `app/build.gradle.kts` y sincronizar Gradle.
+- [x] Configurar permisos y `usesCleartextTraffic` en `AndroidManifest.xml`.
+- [x] Crear modelos en `data/model/` alineados con el JSON del backend AWS.
+- [x] Implementar `RetrofitClient` y `ApiService` (configurado contra `http://100.25.78.180:3000/api/`).
+- [x] Implementar `SessionManager` (`SharedPreferences`) para persistir sesión, rol e `id_departamento`.
 - [ ] Verificar conectividad real desde el **smartphone físico** hacia la instancia AWS.
 
 ### Fase 2: Autenticación y Control de Acceso por Roles
-- [ ] Implementar `LoginScreen` y `LoginViewModel` (email, contraseña, manejo de errores y validación de usuario `ACTIVO`).
-- [ ] Implementar `AppNavigation` con `NavigationBar` (Material 3):
+- [x] Implementar `LoginScreen` y `LoginViewModel` (email, contraseña, manejo de errores, validación y botón de prueba de conexión AWS).
+- [x] Implementar `AppNavigation` con `NavigationBar` (Material 3):
   - Pestañas para **todos (`ADMIN` y `OPERADOR`)**: **Inicio (Barrera / Tiempo Real)** e **Historial**.
   - Pestañas **exclusivas para `ADMIN`**: **Sensores** y **Usuarios**.
-- [ ] Mostrar en cabecera el departamento (`torre` / `numero`), nombre de usuario, rol y botón de cerrar sesión.
+- [x] Mostrar en cabecera el departamento (`torre` / `numero`), nombre de usuario, rol y botón de cerrar sesión.
 
 ### Fase 3: Control de Barrera ("Llavero Digital") y Monitoreo en Tiempo Real
 - [ ] Indicador visual claro del estado de la barrera (**Abierta** / **Cerrada**).
