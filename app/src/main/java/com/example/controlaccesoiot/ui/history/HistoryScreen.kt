@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.controlaccesoiot.data.model.EventoAcceso
+import com.example.controlaccesoiot.util.DateFormatter
 
 private val FILTROS_HISTORIAL = listOf("TODOS", "PERMITIDO", "DENEGADO")
 private val GreenFg = Color(0xFF1B8E3E)
@@ -232,7 +233,7 @@ private fun EventoCard(evento: EventoAcceso) {
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "${evento.tipoEvento} • ${formatFechaHora(evento.fechaHora)}",
+                text = "${evento.tipoEvento} • ${DateFormatter.formatFechaHora(evento.fechaHora)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -245,8 +246,4 @@ private fun EventoCard(evento: EventoAcceso) {
             }
         }
     }
-}
-
-private fun formatFechaHora(raw: String): String {
-    return raw.replace("T", " ").replace("Z", "").substringBefore(".")
 }

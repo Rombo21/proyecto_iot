@@ -154,3 +154,14 @@ Ver detalle completo de cableado, alimentación externa 5V y librerías en [node
 1. Seguir los pasos de [nodemcu/README.md](./nodemcu/README.md) para configurar placa ESP8266 y librerías (`MFRC522`, `Adafruit NeoPixel`, `ArduinoJson`).
 2. Configurar `WIFI_SSID` y `WIFI_PASSWORD` (red **2.4 GHz**) y subir el sketch.
 3. Verificar en el Monitor Serie (`115200 baud`) los UIDs leídos y probar la integración completa con el checklist de Fase 6 en [contexto/plan-implementacion.md](./contexto/plan-implementacion.md).
+
+---
+
+## 10. Análisis de Entornos OT y Acciones de Mejora
+
+De acuerdo con los criterios de la asignatura (`3.1.4` y `4.1.3`), se evaluaron los entornos de despliegue y mejoras para llevar el prototipo hacia un estándar de industria OT/IoT:
+
+1. **Seguridad y cifrado en tránsito (IT/OT):** actualmente la comunicación hacia EC2 usa HTTP en el puerto `3000` para facilitar la depuración académica; en producción se debe incorporar **HTTPS/TLS** con proxy inverso (Nginx + Let's Encrypt) y autenticación por **API Key / mTLS** en los endpoints del NodeMCU (`/api/iot/*`), siguiendo principios de segmentación OT/IT (IEC 62443).
+2. **Protocolo de mensajería en tiempo real:** reemplazar el *polling* HTTP por un broker **MQTT sobre TLS** (ej. Mosquitto en EC2) + notificaciones push **Firebase Cloud Messaging (FCM)** reduce latencia y consumo de red/batería al escalar a múltiples portones o condominios.
+3. **Confiabilidad eléctrica y física (OT):** separar la alimentación `5V` del servo motor y del aro LED respecto al regulador `3.3V` del ESP8266/RC522 evitando reinicios por picos de corriente, e incorporar un **sensor fin de carrera / ultrasónico** para confirmar cierre físico real de la barrera y evitar atrapamientos.
+4. **Resiliencia ante cortes de red:** agregar una caché local de los últimos UIDs válidos en memoria flash (`LittleFS`) del NodeMCU para permitir contingencia controlada si se cae temporalmente la conexión WiFi con AWS.

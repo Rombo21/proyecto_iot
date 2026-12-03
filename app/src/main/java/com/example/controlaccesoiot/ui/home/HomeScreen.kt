@@ -51,6 +51,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.controlaccesoiot.data.model.EventoAcceso
+import com.example.controlaccesoiot.util.DateFormatter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -355,7 +356,7 @@ private fun RealTimeAccessCard(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Evento: ${ultimoEvento.tipoEvento} • ${formatFechaHora(ultimoEvento.fechaHora)}",
+                            text = "Evento: ${ultimoEvento.tipoEvento} • ${DateFormatter.formatFechaHora(ultimoEvento.fechaHora)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -460,7 +461,7 @@ private fun RecentEventsSummaryCard(eventos: List<EventoAcceso>) {
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "${evento.tipoEvento} • ${formatFechaHora(evento.fechaHora)}",
+                                text = "${evento.tipoEvento} • ${DateFormatter.formatFechaHora(evento.fechaHora)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -517,8 +518,4 @@ private fun StatusBanner(
             }
         }
     }
-}
-
-private fun formatFechaHora(raw: String): String {
-    return raw.replace("T", " ").replace("Z", "").substringBefore(".")
 }

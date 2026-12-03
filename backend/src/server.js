@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const pool = require('./db');
-const { JWT_SECRET, requireAuth, requireAdmin } = require('./authMiddleware');
+const { JWT_SECRET, requireAuth, requireAdmin, requireSameDepartamento } = require('./authMiddleware');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -136,7 +136,7 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 // ==================== BARRERA Y TIEMPO REAL ====================
-app.get('/api/departamentos/:idDepartamento/barrera/estado', requireAuth, async (req, res) => {
+app.get('/api/departamentos/:idDepartamento/barrera/estado', requireAuth, requireSameDepartamento, async (req, res) => {
   try {
     const idDepartamento = Number(req.params.idDepartamento);
     const [rows] = await pool.query(
@@ -152,7 +152,7 @@ app.get('/api/departamentos/:idDepartamento/barrera/estado', requireAuth, async 
   }
 });
 
-app.post('/api/departamentos/:idDepartamento/barrera/accion', requireAuth, async (req, res) => {
+app.post('/api/departamentos/:idDepartamento/barrera/accion', requireAuth, requireSameDepartamento, async (req, res) => {
   try {
     const idDepartamento = Number(req.params.idDepartamento);
     const accion = String((req.body && req.body.accion) || '').toUpperCase();
@@ -196,7 +196,7 @@ app.post('/api/departamentos/:idDepartamento/barrera/accion', requireAuth, async
   }
 });
 
-app.get('/api/departamentos/:idDepartamento/eventos', requireAuth, async (req, res) => {
+app.get('/api/departamentos/:idDepartamento/eventos', requireAuth, requireSameDepartamento, async (req, res) => {
   try {
     const idDepartamento = Number(req.params.idDepartamento);
     const limit = Math.min(Math.max(Number(req.query.limit || 50), 1), 200);
@@ -229,7 +229,7 @@ app.get('/api/departamentos/:idDepartamento/eventos', requireAuth, async (req, r
 });
 
 // ==================== SENSORES (SOLO ADMIN) ====================
-app.get('/api/departamentos/:idDepartamento/sensores', requireAuth, requireAdmin, async (req, res) => {
+app.get('/api/departamentos/:idDepartamento/sensores', requireAuth, requireSameDepartamento, requireAdmin, async (req, res) => {
   try {
     const idDepartamento = Number(req.params.idDepartamento);
     const [rows] = await pool.query(
@@ -324,7 +324,7 @@ app.patch('/api/sensores/:idSensor/estado', requireAuth, requireAdmin, async (re
 });
 
 // ==================== USUARIOS (SOLO ADMIN) ====================
-app.get('/api/departamentos/:idDepartamento/usuarios', requireAuth, requireAdmin, async (req, res) => {
+app.get('/api/departamentos/:idDepartamento/usuarios', requireAuth, requireSameDepartamento, requireAdmin, async (req, res) => {
   try {
     const idDepartamento = Number(req.params.idDepartamento);
     const [rows] = await pool.query(

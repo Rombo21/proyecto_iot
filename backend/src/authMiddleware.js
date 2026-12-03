@@ -24,8 +24,17 @@ function requireAdmin(req, res, next) {
   return next();
 }
 
+function requireSameDepartamento(req, res, next) {
+  const paramDept = Number(req.params.idDepartamento);
+  if (!req.user || Number(req.user.id_departamento) !== paramDept) {
+    return res.status(403).json({ error: 'No tienes permisos para acceder a otro departamento' });
+  }
+  return next();
+}
+
 module.exports = {
   JWT_SECRET,
   requireAuth,
-  requireAdmin
+  requireAdmin,
+  requireSameDepartamento
 };
