@@ -12,7 +12,7 @@ Sistema integral de **Control de Acceso IoT para Condominio**, compuesto por una
 | **Institución** | INACAP — Sede La Serena |
 | **Docente** | Jorge Luis Cortés Gallardo |
 | **Evaluaciones** | Sumativa N°3 (35%) y Sumativa N°4 (25%) — Entrega Integral (130 pts) |
-| **Integrantes (Dupla)** | `Rombo21` *(completar nombres completos aquí antes de entregar)* |
+| **Integrantes** | Benjamin Antipa, Alvaro Obregón, Emanuel Román |
 
 ---
 
