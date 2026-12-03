@@ -24,6 +24,12 @@ data class CrearDepartamentoRequest(
     @SerializedName("otros_datos") val otrosDatos: String? = null
 )
 
+data class ActualizarDepartamentoRequest(
+    @SerializedName("torre") val torre: String,
+    @SerializedName("numero") val numero: String,
+    @SerializedName("otros_datos") val otrosDatos: String? = null
+)
+
 data class EstadoBarreraResponse(
     @SerializedName("id_departamento") val idDepartamento: Int,
     @SerializedName("estado_actual") val estadoActual: String, // "ABIERTA" o "CERRADA"

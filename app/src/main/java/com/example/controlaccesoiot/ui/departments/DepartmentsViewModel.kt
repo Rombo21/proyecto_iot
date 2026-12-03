@@ -87,6 +87,51 @@ class DepartmentsViewModel(
         }
     }
 
+    fun actualizarDepartamento(
+        idDepartamento: Int,
+        torre: String,
+        numero: String,
+        otrosDatos: String?,
+        onSuccess: () -> Unit
+    ) {
+        if (torre.isBlank() || numero.isBlank()) {
+            _uiState.update { it.copy(errorMessage = "Torre y número son obligatorios") }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSaving = true, errorMessage = null, feedbackMessage = null) }
+            val result = repository.actualizarDepartamento(
+                idDepartamento = idDepartamento,
+                torre = torre.trim(),
+                numero = numero.trim(),
+                otrosDatos = otrosDatos?.trim()?.takeIf { it.isNotBlank() }
+            )
+            result.fold(
+                onSuccess = { actualizado ->
+                    _uiState.update { state ->
+                        state.copy(
+                            departamentos = state.departamentos.map {
+                                if (it.idDepartamento == actualizado.idDepartamento) actualizado else it
+                            },
+                            isSaving = false,
+                            feedbackMessage = "Actualizado ${actualizado.torre} - Depto ${actualizado.numero}"
+                        )
+                    }
+                    onSuccess()
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isSaving = false,
+                            errorMessage = err.message ?: "No se pudo actualizar el departamento"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
     fun clearMessages() {
         _uiState.update { it.copy(feedbackMessage = null, errorMessage = null) }
     }

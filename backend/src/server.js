@@ -231,6 +231,51 @@ app.post('/api/departamentos', requireAuth, requireSuperAdmin, async (req, res) 
   }
 });
 
+app.put('/api/departamentos/:idDepartamento', requireAuth, requireSuperAdmin, async (req, res) => {
+  try {
+    const idDepartamento = Number(req.params.idDepartamento);
+    const { torre, numero, otros_datos = null } = req.body || {};
+    const torreNorm = String(torre || '').trim();
+    const numeroNorm = String(numero || '').trim();
+
+    if (!torreNorm || !numeroNorm) {
+      return res.status(400).json({ error: 'Torre y número de departamento son obligatorios' });
+    }
+
+    const [existing] = await pool.query(
+      'SELECT id_departamento FROM DEPARTAMENTOS WHERE id_departamento = ? LIMIT 1',
+      [idDepartamento]
+    );
+    if (existing.length === 0) {
+      return res.status(404).json({ error: 'Departamento no encontrado' });
+    }
+
+    const [dup] = await pool.query(
+      'SELECT id_departamento FROM DEPARTAMENTOS WHERE LOWER(torre) = LOWER(?) AND LOWER(numero) = LOWER(?) AND id_departamento <> ? LIMIT 1',
+      [torreNorm, numeroNorm, idDepartamento]
+    );
+    if (dup.length > 0) {
+      return res.status(409).json({ error: `Ya existe ${torreNorm} - Depto ${numeroNorm}` });
+    }
+
+    await pool.query(
+      'UPDATE DEPARTAMENTOS SET torre = ?, numero = ?, otros_datos = ? WHERE id_departamento = ?',
+      [torreNorm, numeroNorm, otros_datos ? String(otros_datos).trim() : null, idDepartamento]
+    );
+
+    const [updated] = await pool.query(
+      `SELECT d.id_departamento, d.numero, d.torre, d.otros_datos,
+              (SELECT u.nombre FROM USUARIOS u WHERE u.id_departamento = d.id_departamento AND u.rol = 'ADMIN' LIMIT 1) AS admin_nombre,
+              (SELECT COUNT(*) FROM USUARIOS u WHERE u.id_departamento = d.id_departamento) AS total_usuarios
+       FROM DEPARTAMENTOS d WHERE d.id_departamento = ?`,
+      [idDepartamento]
+    );
+    return res.json(updated[0]);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 // ==================== BARRERA Y TIEMPO REAL ====================
 app.get('/api/departamentos/:idDepartamento/barrera/estado', requireAuth, requireSameDepartamento, async (req, res) => {
   try {

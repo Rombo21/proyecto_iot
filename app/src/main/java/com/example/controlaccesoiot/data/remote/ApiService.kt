@@ -2,6 +2,7 @@ package com.example.controlaccesoiot.data.remote
 
 import com.example.controlaccesoiot.data.model.AccionBarreraRequest
 import com.example.controlaccesoiot.data.model.AccionBarreraResponse
+import com.example.controlaccesoiot.data.model.ActualizarDepartamentoRequest
 import com.example.controlaccesoiot.data.model.ActualizarUsuarioRequest
 import com.example.controlaccesoiot.data.model.CambiarEstadoSensorRequest
 import com.example.controlaccesoiot.data.model.CrearDepartamentoRequest
@@ -39,6 +40,12 @@ interface ApiService {
 
     @POST("departamentos")
     suspend fun crearDepartamento(@Body request: CrearDepartamentoRequest): Response<Departamento>
+
+    @PUT("departamentos/{idDepartamento}")
+    suspend fun actualizarDepartamento(
+        @Path("idDepartamento") idDepartamento: Int,
+        @Body request: ActualizarDepartamentoRequest
+    ): Response<Departamento>
 
     @GET("departamentos/{idDepartamento}/barrera/estado")
     suspend fun getEstadoBarrera(

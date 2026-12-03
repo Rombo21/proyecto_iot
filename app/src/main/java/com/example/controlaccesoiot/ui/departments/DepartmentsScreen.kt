@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apartment
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -57,6 +58,7 @@ fun DepartmentsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingDepto by remember { mutableStateOf<Departamento?>(null) }
     val statusColors = AppTheme.statusColors
 
     LaunchedEffect(Unit) {
@@ -144,7 +146,10 @@ fun DepartmentsScreen(
                         contentPadding = PaddingValues(bottom = 80.dp)
                     ) {
                         items(uiState.departamentos, key = { it.idDepartamento }) { depto ->
-                            DepartamentoCard(depto = depto)
+                            DepartamentoCard(
+                                depto = depto,
+                                onEdit = { editingDepto = depto }
+                            )
                         }
                     }
                 }
@@ -153,7 +158,9 @@ fun DepartmentsScreen(
     }
 
     if (showAddDialog) {
-        AddDepartamentoDialog(
+        DepartamentoFormDialog(
+            title = "Nuevo departamento",
+            existingDepto = null,
             isSaving = uiState.isSaving,
             onDismiss = { showAddDialog = false },
             onConfirm = { torre, numero, otros ->
@@ -163,10 +170,32 @@ fun DepartmentsScreen(
             }
         )
     }
+
+    editingDepto?.let { depto ->
+        DepartamentoFormDialog(
+            title = "Editar departamento",
+            existingDepto = depto,
+            isSaving = uiState.isSaving,
+            onDismiss = { editingDepto = null },
+            onConfirm = { torre, numero, otros ->
+                viewModel.actualizarDepartamento(
+                    idDepartamento = depto.idDepartamento,
+                    torre = torre,
+                    numero = numero,
+                    otrosDatos = otros
+                ) {
+                    editingDepto = null
+                }
+            }
+        )
+    }
 }
 
 @Composable
-private fun DepartamentoCard(depto: Departamento) {
+private fun DepartamentoCard(
+    depto: Departamento,
+    onEdit: () -> Unit
+) {
     val statusColors = AppTheme.statusColors
     val hasAdmin = !depto.adminNombre.isNullOrBlank()
 
@@ -225,23 +254,39 @@ private fun DepartamentoCard(depto: Departamento) {
                     contentColor = if (hasAdmin) MaterialTheme.colorScheme.onPrimaryContainer else statusColors.onWarningContainer
                 )
             }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onEdit) {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Editar")
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun AddDepartamentoDialog(
+private fun DepartamentoFormDialog(
+    title: String,
+    existingDepto: Departamento?,
     isSaving: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (torre: String, numero: String, otrosDatos: String) -> Unit
 ) {
-    var torre by remember { mutableStateOf("") }
-    var numero by remember { mutableStateOf("") }
-    var otrosDatos by remember { mutableStateOf("") }
+    var torre by remember(existingDepto) { mutableStateOf(existingDepto?.torre ?: "") }
+    var numero by remember(existingDepto) { mutableStateOf(existingDepto?.numero ?: "") }
+    var otrosDatos by remember(existingDepto) { mutableStateOf(existingDepto?.otrosDatos ?: "") }
+    val isCreate = existingDepto == null
 
     AlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
-        title = { Text("Nuevo departamento") },
+        title = { Text(title) },
         text = {
             Column(
                 modifier = Modifier
@@ -287,7 +332,7 @@ private fun AddDepartamentoDialog(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
-                Text("Crear")
+                Text(if (isCreate) "Crear" else "Guardar")
             }
         },
         dismissButton = {

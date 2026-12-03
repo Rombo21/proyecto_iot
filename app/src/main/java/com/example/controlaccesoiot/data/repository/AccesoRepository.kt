@@ -3,6 +3,7 @@ package com.example.controlaccesoiot.data.repository
 import com.example.controlaccesoiot.data.local.SessionManager
 import com.example.controlaccesoiot.data.model.AccionBarreraRequest
 import com.example.controlaccesoiot.data.model.AccionBarreraResponse
+import com.example.controlaccesoiot.data.model.ActualizarDepartamentoRequest
 import com.example.controlaccesoiot.data.model.ActualizarUsuarioRequest
 import com.example.controlaccesoiot.data.model.ApiErrorResponse
 import com.example.controlaccesoiot.data.model.CambiarEstadoSensorRequest
@@ -50,6 +51,19 @@ class AccesoRepository(
         otrosDatos: String? = null
     ): Result<Departamento> =
         safeCall { api.crearDepartamento(CrearDepartamentoRequest(torre, numero, otrosDatos)) }
+
+    suspend fun actualizarDepartamento(
+        idDepartamento: Int,
+        torre: String,
+        numero: String,
+        otrosDatos: String? = null
+    ): Result<Departamento> =
+        safeCall {
+            api.actualizarDepartamento(
+                idDepartamento,
+                ActualizarDepartamentoRequest(torre, numero, otrosDatos)
+            )
+        }
 
     suspend fun getEstadoBarrera(idDepartamento: Int? = null): Result<EstadoBarreraResponse> =
         safeCall { api.getEstadoBarrera(resolveDeptId(idDepartamento)) }
