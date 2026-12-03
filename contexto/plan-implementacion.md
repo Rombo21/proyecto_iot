@@ -84,9 +84,9 @@ app/src/main/java/com/example/controlaccesoiot/
   - **"Denegar Acceso"** (envía `DENEGAR` → mantiene aro LED rojo + barrera cerrada).
 
 ### Fase 4: Gestión de Sensores (Solo Administrador)
-- [ ] Listado de tarjetas/llaveros del departamento mostrando `codigo_sensor` (UID/MAC), `tipo`, usuario asignado y badge de color por `estado` (`ACTIVO`, `INACTIVO`, `PERDIDO`, `BLOQUEADO`).
-- [ ] Diálogo/formulario para registrar nuevo sensor (UID/MAC, tipo `Tarjeta`/`Llavero`, usuario del departamento, estado inicial).
-- [ ] Selector/menú rápido por fila para cambiar estado (`ACTIVO`, `INACTIVO`, `PERDIDO`, `BLOQUEADO`) reflejándose de inmediato en AWS.
+- [x] Listado de tarjetas/llaveros del departamento mostrando `codigo_sensor` (UID/MAC), `tipo`, usuario asignado y badge de color por `estado` (`ACTIVO`, `INACTIVO`, `PERDIDO`, `BLOQUEADO`).
+- [x] Diálogo/formulario para registrar nuevo sensor (UID/MAC, tipo `Tarjeta`/`Llavero`, usuario del departamento, estado inicial).
+- [x] Switch rápido + selector de estado por fila (`ACTIVO`, `INACTIVO`, `PERDIDO`, `BLOQUEADO`) reflejándose de inmediato en AWS.
 
 ### Fase 5: Gestión de Usuarios (Solo Admin) e Historial de Accesos
 - [ ] **CRUD de Usuarios (`UsersScreen` - Solo `ADMIN`):**

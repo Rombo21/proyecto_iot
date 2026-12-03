@@ -39,6 +39,7 @@ import com.example.controlaccesoiot.ui.home.HomeViewModel
 import com.example.controlaccesoiot.ui.login.LoginScreen
 import com.example.controlaccesoiot.ui.login.LoginViewModel
 import com.example.controlaccesoiot.ui.sensors.SensorsScreen
+import com.example.controlaccesoiot.ui.sensors.SensorsViewModel
 import com.example.controlaccesoiot.ui.users.UsersScreen
 
 private enum class MainTab(
@@ -106,6 +107,11 @@ private fun MainShell(
         factory = HomeViewModel.Factory(repository)
     )
     val isAdmin = sessionManager.isAdmin()
+    val sensorsViewModel: SensorsViewModel? = if (isAdmin) {
+        viewModel(factory = SensorsViewModel.Factory(repository))
+    } else {
+        null
+    }
     val availableTabs = remember(isAdmin) {
         MainTab.entries.filter { !it.adminOnly || isAdmin }
     }
@@ -166,7 +172,9 @@ private fun MainShell(
                     userRole = userRole
                 )
                 MainTab.HISTORY -> HistoryScreen()
-                MainTab.SENSORS -> if (isAdmin) SensorsScreen()
+                MainTab.SENSORS -> if (isAdmin && sensorsViewModel != null) {
+                    SensorsScreen(viewModel = sensorsViewModel)
+                }
                 MainTab.USERS -> if (isAdmin) UsersScreen()
             }
         }
