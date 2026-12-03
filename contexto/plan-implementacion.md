@@ -99,6 +99,8 @@ app/src/main/java/com/example/controlaccesoiot/
   - Mostrar usuario, dispositivo/sensor (o `"App - Llavero digital"`), tipo de evento, resultado y fecha/hora.
 
 ### Fase 6: Integración End-to-End y Pruebas en Smartphone Físico
+> Firmware y guía de armado físico del prototipo disponibles en `nodemcu/` (`ControlAccesoIoT_NodeMCU.ino` y `nodemcu/README.md`).
+
 - [ ] **Caso 1 — Tarjeta válida (`ACTIVO`):** RFID → AWS valida → Aro LED verde + servo sube barrera → baja automáticamente a los **10 segundos** → evento visible de inmediato en la App.
 - [ ] **Caso 2 — Tarjeta inválida / `INACTIVO` / `PERDIDO` / `BLOQUEADO`:** RFID → AWS rechaza → Aro LED rojo + barrera cerrada → alerta inmediata en App con botones *Permitir* / *Denegar*.
 - [ ] **Caso 3 — Bloqueo dinámico desde App:** Admin cambia sensor a `BLOQUEADO` → siguiente lectura RFID da LED rojo.
