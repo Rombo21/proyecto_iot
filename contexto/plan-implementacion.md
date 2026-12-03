@@ -76,10 +76,10 @@ app/src/main/java/com/example/controlaccesoiot/
 - [x] Mostrar en cabecera el departamento (`torre` / `numero`), nombre de usuario, rol y botón de cerrar sesión.
 
 ### Fase 3: Control de Barrera ("Llavero Digital") y Monitoreo en Tiempo Real
-- [ ] Indicador visual claro del estado de la barrera (**Abierta** / **Cerrada**).
-- [ ] Botones **"Abrir barrera"** y **"Cerrar barrera"** conectados a `POST .../barrera/accion`, registrando `APERTURA_MANUAL (APP)` / `CIERRE_MANUAL (APP)`.
-- [ ] Polling periódico con Coroutines en `HomeViewModel` (cada ~1.5–2 s mientras la pantalla está activa) para detectar en tiempo real intentos RFID (`ACCESO_VALIDO` / `ACCESO_RECHAZADO`).
-- [ ] Tarjeta de alerta en tiempo real mostrando **quién intenta ingresar**, código de sensor, estado (`Válido` / `Fallido`) y botones:
+- [x] Indicador visual claro del estado de la barrera (**Abierta** / **Cerrada**).
+- [x] Botones **"Abrir barrera"** y **"Cerrar barrera"** conectados a `POST .../barrera/accion`, registrando `APERTURA_MANUAL (APP)` / `CIERRE_MANUAL (APP)`.
+- [x] Polling periódico con Coroutines en `HomeViewModel` (cada 2 s mientras la pantalla está activa y en estado `STARTED`) para detectar en tiempo real intentos RFID (`ACCESO_VALIDO` / `ACCESO_RECHAZADO`).
+- [x] Tarjeta de alerta en tiempo real mostrando **quién intenta ingresar**, código de sensor, estado (`Válido` / `Fallido`) y botones:
   - **"Permitir Acceso"** (envía `PERMITIR` → aro LED verde + servo sube barrera).
   - **"Denegar Acceso"** (envía `DENEGAR` → mantiene aro LED rojo + barrera cerrada).
 

@@ -35,6 +35,7 @@ import com.example.controlaccesoiot.data.local.SessionManager
 import com.example.controlaccesoiot.data.repository.AccesoRepository
 import com.example.controlaccesoiot.ui.history.HistoryScreen
 import com.example.controlaccesoiot.ui.home.HomeScreen
+import com.example.controlaccesoiot.ui.home.HomeViewModel
 import com.example.controlaccesoiot.ui.login.LoginScreen
 import com.example.controlaccesoiot.ui.login.LoginViewModel
 import com.example.controlaccesoiot.ui.sensors.SensorsScreen
@@ -82,6 +83,7 @@ fun AppNavigation(
         composable("main") {
             MainShell(
                 sessionManager = sessionManager,
+                repository = repository,
                 onLogout = {
                     sessionManager.clearSession()
                     navController.navigate("login") {
@@ -97,8 +99,12 @@ fun AppNavigation(
 @Composable
 private fun MainShell(
     sessionManager: SessionManager,
+    repository: AccesoRepository,
     onLogout: () -> Unit
 ) {
+    val homeViewModel: HomeViewModel = viewModel(
+        factory = HomeViewModel.Factory(repository)
+    )
     val isAdmin = sessionManager.isAdmin()
     val availableTabs = remember(isAdmin) {
         MainTab.entries.filter { !it.adminOnly || isAdmin }
@@ -155,9 +161,9 @@ private fun MainShell(
         Box(modifier = Modifier.padding(innerPadding)) {
             when (selectedTab) {
                 MainTab.HOME -> HomeScreen(
+                    viewModel = homeViewModel,
                     userName = userName,
-                    userRole = userRole,
-                    departamentoLabel = deptoLabel
+                    userRole = userRole
                 )
                 MainTab.HISTORY -> HistoryScreen()
                 MainTab.SENSORS -> if (isAdmin) SensorsScreen()
