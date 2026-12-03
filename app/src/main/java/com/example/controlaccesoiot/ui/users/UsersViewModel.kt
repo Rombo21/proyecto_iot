@@ -3,8 +3,11 @@ package com.example.controlaccesoiot.ui.users
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.controlaccesoiot.data.model.Departamento
 import com.example.controlaccesoiot.data.model.Usuario
 import com.example.controlaccesoiot.data.repository.AccesoRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,15 +16,25 @@ import kotlinx.coroutines.launch
 
 data class UsersUiState(
     val usuarios: List<Usuario> = emptyList(),
+    val departamentos: List<Departamento> = emptyList(),
+    val filtroDeptoId: Int? = null,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val deletingUserId: Int? = null,
     val feedbackMessage: String? = null,
     val errorMessage: String? = null
-)
+) {
+    val usuariosFiltrados: List<Usuario>
+        get() = if (filtroDeptoId == null) {
+            usuarios
+        } else {
+            usuarios.filter { it.idDepartamento == filtroDeptoId }
+        }
+}
 
 class UsersViewModel(
-    private val repository: AccesoRepository
+    private val repository: AccesoRepository,
+    val isSuperAdmin: Boolean
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(UsersUiState())
@@ -30,29 +43,50 @@ class UsersViewModel(
     fun loadUsers() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val result = repository.getUsuarios()
-            result.fold(
-                onSuccess = { lista ->
-                    _uiState.update { it.copy(usuarios = lista, isLoading = false) }
-                },
-                onFailure = { err ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = err.message ?: "Error al cargar usuarios"
-                        )
-                    }
+            coroutineScope {
+                val usersDeferred = async { repository.getUsuarios() }
+                val deptsDeferred = async {
+                    if (isSuperAdmin) repository.getDepartamentos() else Result.success(emptyList())
                 }
-            )
+
+                val usersRes = usersDeferred.await()
+                val deptsRes = deptsDeferred.await()
+
+                usersRes.fold(
+                    onSuccess = { lista ->
+                        _uiState.update { it.copy(usuarios = lista, isLoading = false) }
+                    },
+                    onFailure = { err ->
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = err.message ?: "Error al cargar usuarios"
+                            )
+                        }
+                    }
+                )
+
+                deptsRes.onSuccess { deptos ->
+                    _uiState.update { it.copy(departamentos = deptos) }
+                }
+            }
         }
+    }
+
+    fun setFiltroDepto(idDepartamento: Int?) {
+        _uiState.update { it.copy(filtroDeptoId = idDepartamento) }
     }
 
     fun crearUsuario(
         nombre: String,
         email: String,
         password: String,
+        rol: String,
         estado: String,
         otrosDatos: String?,
+        idDepartamento: Int?,
+        torre: String?,
+        numero: String?,
         onSuccess: () -> Unit
     ) {
         if (nombre.isBlank() || email.isBlank() || password.isBlank()) {
@@ -66,9 +100,12 @@ class UsersViewModel(
                 nombre = nombre.trim(),
                 email = email.trim(),
                 password = password,
-                rol = "OPERADOR",
+                rol = if (isSuperAdmin) rol else "OPERADOR",
                 estado = estado,
-                otrosDatos = otrosDatos?.trim()?.takeIf { it.isNotBlank() }
+                otrosDatos = otrosDatos?.trim()?.takeIf { it.isNotBlank() },
+                idDepartamento = if (isSuperAdmin) idDepartamento else null,
+                torre = if (isSuperAdmin) torre?.trim()?.takeIf { it.isNotBlank() } else null,
+                numero = if (isSuperAdmin) numero?.trim()?.takeIf { it.isNotBlank() } else null
             )
             result.fold(
                 onSuccess = { creado ->
@@ -76,8 +113,13 @@ class UsersViewModel(
                         state.copy(
                             usuarios = state.usuarios + creado,
                             isSaving = false,
-                            feedbackMessage = "Usuario ${creado.nombre} agregado como OPERADOR"
+                            feedbackMessage = "Usuario ${creado.nombre} creado (${creado.rol})"
                         )
+                    }
+                    if (isSuperAdmin) {
+                        repository.getDepartamentos().onSuccess { deptos ->
+                            _uiState.update { it.copy(departamentos = deptos) }
+                        }
                     }
                     onSuccess()
                 },
@@ -98,6 +140,8 @@ class UsersViewModel(
         nombre: String,
         email: String,
         password: String?,
+        rol: String?,
+        idDepartamento: Int?,
         estado: String,
         otrosDatos: String?,
         onSuccess: () -> Unit
@@ -115,7 +159,9 @@ class UsersViewModel(
                 email = email.trim(),
                 password = password?.takeIf { it.isNotBlank() },
                 estado = estado,
-                otrosDatos = otrosDatos?.trim()
+                otrosDatos = otrosDatos?.trim(),
+                rol = if (isSuperAdmin) rol else null,
+                idDepartamento = if (isSuperAdmin) idDepartamento else null
             )
             result.fold(
                 onSuccess = { actualizado ->
@@ -179,10 +225,13 @@ class UsersViewModel(
         _uiState.update { it.copy(feedbackMessage = null, errorMessage = null) }
     }
 
-    class Factory(private val repository: AccesoRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: AccesoRepository,
+        private val isSuperAdmin: Boolean
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return UsersViewModel(repository) as T
+            return UsersViewModel(repository, isSuperAdmin) as T
         }
     }
 }

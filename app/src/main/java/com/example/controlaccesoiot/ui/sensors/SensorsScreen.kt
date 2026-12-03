@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.controlaccesoiot.data.model.Departamento
 import com.example.controlaccesoiot.data.model.Sensor
 import com.example.controlaccesoiot.data.model.Usuario
 import com.example.controlaccesoiot.ui.components.StatusBadge
@@ -186,6 +187,7 @@ fun SensorsScreen(
                         items(uiState.sensoresFiltrados, key = { it.idSensor }) { sensor ->
                             SensorCard(
                                 sensor = sensor,
+                                showDepto = viewModel.isSuperAdmin,
                                 isUpdating = uiState.updatingSensorId == sensor.idSensor,
                                 onChangeEstado = { nuevo ->
                                     viewModel.cambiarEstadoSensor(sensor, nuevo)
@@ -200,11 +202,13 @@ fun SensorsScreen(
 
     if (showAddDialog) {
         AddSensorDialog(
+            isSuperAdmin = viewModel.isSuperAdmin,
+            departamentos = uiState.departamentos,
             usuarios = uiState.usuarios,
             isSaving = uiState.isSaving,
             onDismiss = { showAddDialog = false },
-            onConfirm = { codigo, tipo, estado, idUsuario ->
-                viewModel.crearSensor(codigo, tipo, estado, idUsuario) {
+            onConfirm = { codigo, tipo, estado, idUsuario, idDepto ->
+                viewModel.crearSensor(codigo, tipo, estado, idUsuario, idDepto) {
                     showAddDialog = false
                 }
             }
@@ -216,6 +220,7 @@ fun SensorsScreen(
 @Composable
 private fun SensorCard(
     sensor: Sensor,
+    showDepto: Boolean,
     isUpdating: Boolean,
     onChangeEstado: (String) -> Unit
 ) {
@@ -264,6 +269,16 @@ private fun SensorCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (showDepto && (!sensor.deptoTorre.isNullOrBlank() || !sensor.deptoNumero.isNullOrBlank())) {
+                            Text(
+                                text = "${sensor.deptoTorre ?: ""} • Depto ${sensor.deptoNumero ?: ""}".trim(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
@@ -332,15 +347,28 @@ private fun SensorCard(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddSensorDialog(
+    isSuperAdmin: Boolean,
+    departamentos: List<Departamento>,
     usuarios: List<Usuario>,
     isSaving: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (codigo: String, tipo: String, estado: String, idUsuario: Int?) -> Unit
+    onConfirm: (codigo: String, tipo: String, estado: String, idUsuario: Int?, idDepartamento: Int?) -> Unit
 ) {
     var codigo by remember { mutableStateOf("") }
     var tipo by remember { mutableStateOf("TARJETA") }
     var estado by remember { mutableStateOf("ACTIVO") }
-    var selectedUser by remember { mutableStateOf<Usuario?>(null) }
+    var selectedDepto by remember(departamentos) { mutableStateOf(departamentos.firstOrNull()) }
+    var deptoMenuExpanded by remember { mutableStateOf(false) }
+
+    val usuariosFiltrados = remember(isSuperAdmin, selectedDepto, usuarios) {
+        if (!isSuperAdmin || selectedDepto == null) {
+            usuarios
+        } else {
+            usuarios.filter { it.idDepartamento == selectedDepto?.idDepartamento }
+        }
+    }
+
+    var selectedUser by remember(selectedDepto) { mutableStateOf<Usuario?>(null) }
     var userMenuExpanded by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -394,6 +422,42 @@ private fun AddSensorDialog(
                     }
                 }
 
+                if (isSuperAdmin) {
+                    Text(
+                        text = "Departamento (Torre / N°)",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Box {
+                        OutlinedButton(
+                            onClick = { deptoMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = selectedDepto?.let { "${it.torre} - Depto ${it.numero}" }
+                                    ?: "Selecciona departamento",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+                        DropdownMenu(
+                            expanded = deptoMenuExpanded,
+                            onDismissRequest = { deptoMenuExpanded = false }
+                        ) {
+                            departamentos.forEach { depto ->
+                                DropdownMenuItem(
+                                    text = { Text("${depto.torre} - Depto ${depto.numero}") },
+                                    onClick = {
+                                        selectedDepto = depto
+                                        deptoMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Text(
                     text = "Usuario asignado",
                     style = MaterialTheme.typography.labelMedium
@@ -422,7 +486,7 @@ private fun AddSensorDialog(
                                 userMenuExpanded = false
                             }
                         )
-                        usuarios.forEach { user ->
+                        usuariosFiltrados.forEach { user ->
                             DropdownMenuItem(
                                 text = { Text("${user.nombre} (${user.rol})") },
                                 onClick = {
@@ -437,8 +501,16 @@ private fun AddSensorDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(codigo, tipo, estado, selectedUser?.idUsuario) },
-                enabled = !isSaving && codigo.isNotBlank()
+                onClick = {
+                    onConfirm(
+                        codigo,
+                        tipo,
+                        estado,
+                        selectedUser?.idUsuario,
+                        selectedDepto?.idDepartamento
+                    )
+                },
+                enabled = !isSaving && codigo.isNotBlank() && (!isSuperAdmin || selectedDepto != null)
             ) {
                 if (isSaving) {
                     CircularProgressIndicator(

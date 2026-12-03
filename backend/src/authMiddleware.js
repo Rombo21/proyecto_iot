@@ -18,15 +18,28 @@ function requireAuth(req, res, next) {
 }
 
 function requireAdmin(req, res, next) {
-  if (!req.user || req.user.rol !== 'ADMIN') {
-    return res.status(403).json({ error: 'Acción permitida solo para el administrador del departamento' });
+  if (!req.user || (req.user.rol !== 'ADMIN' && req.user.rol !== 'SUPER_ADMIN')) {
+    return res.status(403).json({ error: 'Acción permitida solo para administradores' });
+  }
+  return next();
+}
+
+function requireSuperAdmin(req, res, next) {
+  if (!req.user || req.user.rol !== 'SUPER_ADMIN') {
+    return res.status(403).json({ error: 'Acción permitida solo para el Super Administrador' });
   }
   return next();
 }
 
 function requireSameDepartamento(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'No autenticado' });
+  }
+  if (req.user.rol === 'SUPER_ADMIN') {
+    return next();
+  }
   const paramDept = Number(req.params.idDepartamento);
-  if (!req.user || Number(req.user.id_departamento) !== paramDept) {
+  if (Number(req.user.id_departamento) !== paramDept) {
     return res.status(403).json({ error: 'No tienes permisos para acceder a otro departamento' });
   }
   return next();
@@ -36,5 +49,6 @@ module.exports = {
   JWT_SECRET,
   requireAuth,
   requireAdmin,
+  requireSuperAdmin,
   requireSameDepartamento
 };

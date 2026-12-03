@@ -3,6 +3,7 @@ package com.example.controlaccesoiot.ui.sensors
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.controlaccesoiot.data.model.Departamento
 import com.example.controlaccesoiot.data.model.Sensor
 import com.example.controlaccesoiot.data.model.Usuario
 import com.example.controlaccesoiot.data.repository.AccesoRepository
@@ -17,6 +18,7 @@ import kotlinx.coroutines.launch
 data class SensorsUiState(
     val sensores: List<Sensor> = emptyList(),
     val usuarios: List<Usuario> = emptyList(),
+    val departamentos: List<Departamento> = emptyList(),
     val filtroEstado: String = "TODOS",
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
@@ -33,7 +35,8 @@ data class SensorsUiState(
 }
 
 class SensorsViewModel(
-    private val repository: AccesoRepository
+    private val repository: AccesoRepository,
+    val isSuperAdmin: Boolean
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SensorsUiState())
@@ -45,9 +48,13 @@ class SensorsViewModel(
             coroutineScope {
                 val sensoresDeferred = async { repository.getSensores() }
                 val usuariosDeferred = async { repository.getUsuarios() }
+                val deptosDeferred = async {
+                    if (isSuperAdmin) repository.getDepartamentos() else Result.success(emptyList())
+                }
 
                 val sensoresRes = sensoresDeferred.await()
                 val usuariosRes = usuariosDeferred.await()
+                val deptosRes = deptosDeferred.await()
 
                 sensoresRes.fold(
                     onSuccess = { lista ->
@@ -71,6 +78,9 @@ class SensorsViewModel(
                 usuariosRes.onSuccess { users ->
                     _uiState.update { it.copy(usuarios = users) }
                 }
+                deptosRes.onSuccess { deptos ->
+                    _uiState.update { it.copy(departamentos = deptos) }
+                }
             }
         }
     }
@@ -84,6 +94,7 @@ class SensorsViewModel(
         tipo: String,
         estado: String,
         idUsuario: Int?,
+        idDepartamento: Int?,
         onCreated: () -> Unit
     ) {
         val codigoNorm = codigoSensor.trim().uppercase()
@@ -94,7 +105,13 @@ class SensorsViewModel(
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, errorMessage = null, feedbackMessage = null) }
-            val result = repository.crearSensor(codigoNorm, tipo, estado, idUsuario)
+            val result = repository.crearSensor(
+                codigoSensor = codigoNorm,
+                tipo = tipo,
+                estado = estado,
+                idUsuario = idUsuario,
+                idDepartamento = if (isSuperAdmin) idDepartamento else null
+            )
             result.fold(
                 onSuccess = { nuevo ->
                     _uiState.update { state ->
@@ -158,10 +175,13 @@ class SensorsViewModel(
         _uiState.update { it.copy(feedbackMessage = null, errorMessage = null) }
     }
 
-    class Factory(private val repository: AccesoRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: AccesoRepository,
+        private val isSuperAdmin: Boolean
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return SensorsViewModel(repository) as T
+            return SensorsViewModel(repository, isSuperAdmin) as T
         }
     }
 }

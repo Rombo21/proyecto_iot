@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
@@ -34,6 +35,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.controlaccesoiot.data.local.SessionManager
 import com.example.controlaccesoiot.data.repository.AccesoRepository
+import com.example.controlaccesoiot.ui.departments.DepartmentsScreen
+import com.example.controlaccesoiot.ui.departments.DepartmentsViewModel
 import com.example.controlaccesoiot.ui.history.HistoryScreen
 import com.example.controlaccesoiot.ui.history.HistoryViewModel
 import com.example.controlaccesoiot.ui.home.HomeScreen
@@ -49,12 +52,14 @@ import com.example.controlaccesoiot.ui.users.UsersViewModel
 private enum class MainTab(
     val label: String,
     val icon: ImageVector,
-    val adminOnly: Boolean = false
+    val adminOnly: Boolean = false,
+    val superAdminOnly: Boolean = false
 ) {
     HOME("Inicio", Icons.Default.Home),
     HISTORY("Historial", Icons.Default.History),
     SENSORS("Sensores", Icons.Default.Nfc, adminOnly = true),
-    USERS("Usuarios", Icons.Default.Group, adminOnly = true)
+    USERS("Usuarios", Icons.Default.Group, adminOnly = true),
+    DEPARTMENTS("Deptos", Icons.Default.Apartment, superAdminOnly = true)
 }
 
 @Composable
@@ -115,27 +120,41 @@ private fun MainShell(
     repository: AccesoRepository,
     onLogout: () -> Unit
 ) {
+    val isSuperAdmin = sessionManager.isSuperAdmin()
+    val isAnyAdmin = sessionManager.isAnyAdmin()
+
     val homeViewModel: HomeViewModel = viewModel(
-        factory = HomeViewModel.Factory(repository)
+        factory = HomeViewModel.Factory(repository, isSuperAdmin)
     )
     val historyViewModel: HistoryViewModel = viewModel(
-        factory = HistoryViewModel.Factory(repository)
+        factory = HistoryViewModel.Factory(repository, isSuperAdmin)
     )
-    val isAdmin = sessionManager.isAdmin()
-    val sensorsViewModel: SensorsViewModel? = if (isAdmin) {
-        viewModel(factory = SensorsViewModel.Factory(repository))
+    val sensorsViewModel: SensorsViewModel? = if (isAnyAdmin) {
+        viewModel(factory = SensorsViewModel.Factory(repository, isSuperAdmin))
     } else {
         null
     }
-    val usersViewModel: UsersViewModel? = if (isAdmin) {
-        viewModel(factory = UsersViewModel.Factory(repository))
+    val usersViewModel: UsersViewModel? = if (isAnyAdmin) {
+        viewModel(factory = UsersViewModel.Factory(repository, isSuperAdmin))
     } else {
         null
     }
-    val availableTabs = remember(isAdmin) {
-        MainTab.entries.filter { !it.adminOnly || isAdmin }
+    val departmentsViewModel: DepartmentsViewModel? = if (isSuperAdmin) {
+        viewModel(factory = DepartmentsViewModel.Factory(repository))
+    } else {
+        null
     }
-    var selectedTab by remember(isAdmin) { mutableStateOf(MainTab.HOME) }
+
+    val availableTabs = remember(isAnyAdmin, isSuperAdmin) {
+        MainTab.entries.filter { tab ->
+            when {
+                tab.superAdminOnly -> isSuperAdmin
+                tab.adminOnly -> isAnyAdmin
+                else -> true
+            }
+        }
+    }
+    var selectedTab by remember(isAnyAdmin, isSuperAdmin) { mutableStateOf(MainTab.HOME) }
 
     val deptoLabel = sessionManager.getDepartamentoLabel().ifBlank { "Control Acceso IoT" }
     val userName = sessionManager.getUserName()
@@ -203,11 +222,14 @@ private fun MainShell(
                     userRole = userRole
                 )
                 MainTab.HISTORY -> HistoryScreen(viewModel = historyViewModel)
-                MainTab.SENSORS -> if (isAdmin && sensorsViewModel != null) {
+                MainTab.SENSORS -> if (isAnyAdmin && sensorsViewModel != null) {
                     SensorsScreen(viewModel = sensorsViewModel)
                 }
-                MainTab.USERS -> if (isAdmin && usersViewModel != null) {
+                MainTab.USERS -> if (isAnyAdmin && usersViewModel != null) {
                     UsersScreen(viewModel = usersViewModel)
+                }
+                MainTab.DEPARTMENTS -> if (isSuperAdmin && departmentsViewModel != null) {
+                    DepartmentsScreen(viewModel = departmentsViewModel)
                 }
             }
         }

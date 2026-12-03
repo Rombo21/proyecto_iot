@@ -18,6 +18,12 @@ data class LoginResponse(
     @SerializedName("usuario") val usuario: Usuario
 )
 
+data class CrearDepartamentoRequest(
+    @SerializedName("torre") val torre: String,
+    @SerializedName("numero") val numero: String,
+    @SerializedName("otros_datos") val otrosDatos: String? = null
+)
+
 data class EstadoBarreraResponse(
     @SerializedName("id_departamento") val idDepartamento: Int,
     @SerializedName("estado_actual") val estadoActual: String, // "ABIERTA" o "CERRADA"
@@ -41,7 +47,8 @@ data class CrearSensorRequest(
     @SerializedName("codigo_sensor") val codigoSensor: String,
     @SerializedName("tipo") val tipo: String,
     @SerializedName("estado") val estado: String,
-    @SerializedName("id_usuario") val idUsuario: Int? = null
+    @SerializedName("id_usuario") val idUsuario: Int? = null,
+    @SerializedName("id_departamento") val idDepartamento: Int? = null
 )
 
 data class CambiarEstadoSensorRequest(
@@ -54,7 +61,10 @@ data class CrearUsuarioRequest(
     @SerializedName("password") val password: String,
     @SerializedName("rol") val rol: String = "OPERADOR",
     @SerializedName("estado") val estado: String = "ACTIVO",
-    @SerializedName("otros_datos") val otrosDatos: String? = null
+    @SerializedName("otros_datos") val otrosDatos: String? = null,
+    @SerializedName("id_departamento") val idDepartamento: Int? = null,
+    @SerializedName("torre") val torre: String? = null,
+    @SerializedName("numero") val numero: String? = null
 )
 
 data class ActualizarUsuarioRequest(
@@ -62,7 +72,9 @@ data class ActualizarUsuarioRequest(
     @SerializedName("email") val email: String? = null,
     @SerializedName("password") val password: String? = null,
     @SerializedName("estado") val estado: String? = null,
-    @SerializedName("otros_datos") val otrosDatos: String? = null
+    @SerializedName("otros_datos") val otrosDatos: String? = null,
+    @SerializedName("rol") val rol: String? = null,
+    @SerializedName("id_departamento") val idDepartamento: Int? = null
 )
 
 data class DeleteResponse(

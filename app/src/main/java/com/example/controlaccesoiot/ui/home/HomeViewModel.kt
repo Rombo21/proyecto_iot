@@ -3,6 +3,7 @@ package com.example.controlaccesoiot.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.controlaccesoiot.data.model.Departamento
 import com.example.controlaccesoiot.data.model.EventoAcceso
 import com.example.controlaccesoiot.data.repository.AccesoRepository
 import kotlinx.coroutines.async
@@ -14,6 +15,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class HomeUiState(
+    val departamentos: List<Departamento> = emptyList(),
+    val selectedDepartamentoId: Int? = null,
     val estadoBarrera: String = "DESCONOCIDO",
     val comandoPendiente: String? = null,
     val actualizadoEn: String? = null,
@@ -27,11 +30,37 @@ data class HomeUiState(
 )
 
 class HomeViewModel(
-    private val repository: AccesoRepository
+    private val repository: AccesoRepository,
+    val isSuperAdmin: Boolean
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    suspend fun loadDepartamentosIfNeeded() {
+        if (!isSuperAdmin) return
+        repository.getDepartamentos().onSuccess { lista ->
+            _uiState.update { state ->
+                val nextId = state.selectedDepartamentoId
+                    ?.takeIf { id -> lista.any { it.idDepartamento == id } }
+                    ?: lista.firstOrNull()?.idDepartamento
+                state.copy(departamentos = lista, selectedDepartamentoId = nextId)
+            }
+        }
+    }
+
+    fun selectDepartamento(idDepartamento: Int) {
+        if (_uiState.value.selectedDepartamentoId == idDepartamento) return
+        _uiState.update {
+            it.copy(
+                selectedDepartamentoId = idDepartamento,
+                estadoBarrera = "DESCONOCIDO",
+                ultimoEvento = null,
+                eventosRecientes = emptyList()
+            )
+        }
+        manualRefresh()
+    }
 
     /**
      * Refresca estado de barrera y últimos eventos en paralelo.
@@ -41,9 +70,19 @@ class HomeViewModel(
             _uiState.update { it.copy(errorMessage = null) }
         }
 
+        if (isSuperAdmin && _uiState.value.departamentos.isEmpty()) {
+            loadDepartamentosIfNeeded()
+        }
+
+        val deptId = if (isSuperAdmin) _uiState.value.selectedDepartamentoId else null
+        if (isSuperAdmin && deptId == null) {
+            _uiState.update { it.copy(isLoadingInitial = false) }
+            return
+        }
+
         coroutineScope {
-            val barreraDeferred = async { repository.getEstadoBarrera() }
-            val eventosDeferred = async { repository.getEventos(limit = 5) }
+            val barreraDeferred = async { repository.getEstadoBarrera(deptId) }
+            val eventosDeferred = async { repository.getEventos(limit = 5, idDepartamento = deptId) }
 
             val barreraResult = barreraDeferred.await()
             val eventosResult = eventosDeferred.await()
@@ -94,12 +133,14 @@ class HomeViewModel(
 
     fun manualRefresh() {
         viewModelScope.launch {
+            if (isSuperAdmin) loadDepartamentosIfNeeded()
             refreshDashboard(silent = false)
         }
     }
 
     fun enviarAccionBarrera(accion: String) {
         if (_uiState.value.isSendingAction) return
+        val deptId = if (isSuperAdmin) _uiState.value.selectedDepartamentoId else null
 
         viewModelScope.launch {
             _uiState.update {
@@ -111,7 +152,7 @@ class HomeViewModel(
                 )
             }
 
-            val result = repository.ejecutarAccionBarrera(accion)
+            val result = repository.ejecutarAccionBarrera(accion, deptId)
             result.fold(
                 onSuccess = { res ->
                     val mensaje = when (accion) {
@@ -149,10 +190,13 @@ class HomeViewModel(
         _uiState.update { it.copy(feedbackMessage = null, errorMessage = null) }
     }
 
-    class Factory(private val repository: AccesoRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: AccesoRepository,
+        private val isSuperAdmin: Boolean
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return HomeViewModel(repository) as T
+            return HomeViewModel(repository, isSuperAdmin) as T
         }
     }
 }

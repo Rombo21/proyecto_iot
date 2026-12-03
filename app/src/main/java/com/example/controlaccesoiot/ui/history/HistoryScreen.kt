@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.controlaccesoiot.data.model.EventoAcceso
+import com.example.controlaccesoiot.ui.components.DepartamentoSelector
 import com.example.controlaccesoiot.ui.components.StatusBadge
 import com.example.controlaccesoiot.ui.components.StatusMessageBanner
 import com.example.controlaccesoiot.ui.theme.AppTheme
@@ -88,6 +89,15 @@ fun HistoryScreen(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        if (viewModel.isSuperAdmin && uiState.departamentos.isNotEmpty()) {
+            DepartamentoSelector(
+                departamentos = uiState.departamentos,
+                selectedId = uiState.selectedDepartamentoId,
+                onSelect = { viewModel.selectDepartamento(it.idDepartamento) }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
 
         Row(
             modifier = Modifier

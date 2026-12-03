@@ -1,5 +1,6 @@
 package com.example.controlaccesoiot.ui.users
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,21 +24,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SupervisorAccount
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -56,12 +62,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.controlaccesoiot.data.model.Departamento
 import com.example.controlaccesoiot.data.model.Usuario
 import com.example.controlaccesoiot.ui.components.StatusBadge
 import com.example.controlaccesoiot.ui.components.StatusMessageBanner
 import com.example.controlaccesoiot.ui.theme.AppTheme
 
 private val ESTADOS_USUARIO = listOf("ACTIVO", "INACTIVO", "BLOQUEADO")
+private val ROLES_ASIGNABLES = listOf("OPERADOR", "ADMIN")
 
 @Composable
 fun UsersScreen(
@@ -81,7 +89,7 @@ fun UsersScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             FloatingActionButton(onClick = { showCreateDialog = true }) {
-                Icon(Icons.Default.Add, contentDescription = "Agregar operador")
+                Icon(Icons.Default.Add, contentDescription = "Agregar usuario")
             }
         }
     ) { innerPadding ->
@@ -103,13 +111,40 @@ fun UsersScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "${uiState.usuarios.size} residentes en el departamento",
+                        text = if (viewModel.isSuperAdmin) {
+                            "${uiState.usuariosFiltrados.size} usuarios en condominio"
+                        } else {
+                            "${uiState.usuarios.size} residentes en el departamento"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = viewModel::loadUsers, enabled = !uiState.isLoading) {
                     Icon(Icons.Default.Refresh, contentDescription = "Recargar usuarios")
+                }
+            }
+
+            if (viewModel.isSuperAdmin && uiState.departamentos.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = uiState.filtroDeptoId == null,
+                        onClick = { viewModel.setFiltroDepto(null) },
+                        label = { Text("Todos") }
+                    )
+                    uiState.departamentos.forEach { depto ->
+                        FilterChip(
+                            selected = uiState.filtroDeptoId == depto.idDepartamento,
+                            onClick = { viewModel.setFiltroDepto(depto.idDepartamento) },
+                            label = { Text("${depto.torre} - ${depto.numero}") }
+                        )
+                    }
                 }
             }
 
@@ -142,7 +177,7 @@ fun UsersScreen(
                     }
                 }
 
-                uiState.usuarios.isEmpty() -> {
+                uiState.usuariosFiltrados.isEmpty() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
                             text = "No hay usuarios registrados.",
@@ -157,9 +192,10 @@ fun UsersScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(bottom = 80.dp)
                     ) {
-                        items(uiState.usuarios, key = { it.idUsuario }) { user ->
+                        items(uiState.usuariosFiltrados, key = { it.idUsuario }) { user ->
                             UserCard(
                                 usuario = user,
+                                isSuperAdminViewer = viewModel.isSuperAdmin,
                                 isDeleting = uiState.deletingUserId == user.idUsuario,
                                 onEdit = { editingUser = user },
                                 onDelete = { deletingUser = user }
@@ -173,13 +209,29 @@ fun UsersScreen(
 
     if (showCreateDialog) {
         UserFormDialog(
-            title = "Nuevo usuario operador",
-            subtitle = "Por regla del sistema existe 1 único administrador por departamento; los nuevos residentes se crean como OPERADOR.",
+            title = if (viewModel.isSuperAdmin) "Nuevo usuario" else "Nuevo usuario operador",
+            subtitle = if (viewModel.isSuperAdmin) {
+                "Asigna rol (ADMIN u OPERADOR) y la Torre / Departamento."
+            } else {
+                "Por regla del sistema existe 1 único administrador por departamento; los nuevos residentes se crean como OPERADOR."
+            },
             existingUser = null,
+            isSuperAdmin = viewModel.isSuperAdmin,
+            departamentos = uiState.departamentos,
             isSaving = uiState.isSaving,
             onDismiss = { showCreateDialog = false },
-            onConfirm = { nombre, email, password, estado, otrosDatos ->
-                viewModel.crearUsuario(nombre, email, password, estado, otrosDatos) {
+            onConfirm = { nombre, email, password, rol, idDepto, torre, numero, estado, otrosDatos ->
+                viewModel.crearUsuario(
+                    nombre = nombre,
+                    email = email,
+                    password = password,
+                    rol = rol,
+                    estado = estado,
+                    otrosDatos = otrosDatos,
+                    idDepartamento = idDepto,
+                    torre = torre,
+                    numero = numero
+                ) {
                     showCreateDialog = false
                 }
             }
@@ -189,16 +241,20 @@ fun UsersScreen(
     editingUser?.let { user ->
         UserFormDialog(
             title = "Editar usuario",
-            subtitle = "Rol: ${user.rol} (deja la contraseña vacía si no deseas cambiarla).",
+            subtitle = "Deja la contraseña vacía si no deseas cambiarla.",
             existingUser = user,
+            isSuperAdmin = viewModel.isSuperAdmin,
+            departamentos = uiState.departamentos,
             isSaving = uiState.isSaving,
             onDismiss = { editingUser = null },
-            onConfirm = { nombre, email, password, estado, otrosDatos ->
+            onConfirm = { nombre, email, password, rol, idDepto, _, _, estado, otrosDatos ->
                 viewModel.actualizarUsuario(
                     idUsuario = user.idUsuario,
                     nombre = nombre,
                     email = email,
                     password = password,
+                    rol = rol,
+                    idDepartamento = idDepto,
                     estado = estado,
                     otrosDatos = otrosDatos
                 ) {
@@ -253,16 +309,28 @@ fun UsersScreen(
 @Composable
 private fun UserCard(
     usuario: Usuario,
+    isSuperAdminViewer: Boolean,
     isDeleting: Boolean,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val statusColors = AppTheme.statusColors
+    val isSuper = usuario.rol.equals("SUPER_ADMIN", ignoreCase = true)
     val isAdmin = usuario.rol.equals("ADMIN", ignoreCase = true)
+    val canDelete = !isSuper && (isSuperAdminViewer || !isAdmin)
+
     val (estadoBg, estadoFg) = when (usuario.estado.uppercase()) {
         "ACTIVO" -> statusColors.successContainer to statusColors.onSuccessContainer
         "BLOQUEADO" -> statusColors.dangerContainer to statusColors.onDangerContainer
         else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    val deptoLabel = if (!usuario.deptoTorre.isNullOrBlank() || !usuario.deptoNumero.isNullOrBlank()) {
+        "${usuario.deptoTorre ?: ""} • Depto ${usuario.deptoNumero ?: ""}".trim()
+    } else if (isSuper) {
+        "Administración General"
+    } else {
+        null
     }
 
     Card(
@@ -283,9 +351,13 @@ private fun UserCard(
                         .padding(end = 8.dp)
                 ) {
                     Icon(
-                        imageVector = if (isAdmin) Icons.Default.AdminPanelSettings else Icons.Default.Person,
+                        imageVector = when {
+                            isSuper -> Icons.Default.SupervisorAccount
+                            isAdmin -> Icons.Default.AdminPanelSettings
+                            else -> Icons.Default.Person
+                        },
                         contentDescription = null,
-                        tint = if (isAdmin) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                        tint = if (isSuper || isAdmin) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -302,6 +374,16 @@ private fun UserCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (deptoLabel != null) {
+                            Text(
+                                text = deptoLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         if (!usuario.otrosDatos.isNullOrBlank()) {
                             Text(
                                 text = usuario.otrosDatos,
@@ -320,8 +402,8 @@ private fun UserCard(
                 ) {
                     StatusBadge(
                         text = usuario.rol,
-                        containerColor = if (isAdmin) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = if (isAdmin) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                        containerColor = if (isSuper || isAdmin) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = if (isSuper || isAdmin) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
                     )
                     StatusBadge(
                         text = usuario.estado,
@@ -343,7 +425,7 @@ private fun UserCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Modificar")
                 }
-                if (!isAdmin) {
+                if (canDelete) {
                     TextButton(
                         onClick = onDelete,
                         enabled = !isDeleting,
@@ -365,18 +447,52 @@ private fun UserFormDialog(
     title: String,
     subtitle: String,
     existingUser: Usuario?,
+    isSuperAdmin: Boolean,
+    departamentos: List<Departamento>,
     isSaving: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (nombre: String, email: String, password: String, estado: String, otrosDatos: String) -> Unit
+    onConfirm: (
+        nombre: String,
+        email: String,
+        password: String,
+        rol: String,
+        idDepartamento: Int?,
+        torre: String?,
+        numero: String?,
+        estado: String,
+        otrosDatos: String
+    ) -> Unit
 ) {
+    val isCreate = existingUser == null
+    val isEditingSuper = existingUser?.rol.equals("SUPER_ADMIN", ignoreCase = true)
+
     var nombre by remember(existingUser) { mutableStateOf(existingUser?.nombre ?: "") }
     var email by remember(existingUser) { mutableStateOf(existingUser?.email ?: "") }
     var password by remember(existingUser) { mutableStateOf("") }
+    var rol by remember(existingUser) { mutableStateOf(existingUser?.rol ?: "OPERADOR") }
     var estado by remember(existingUser) { mutableStateOf(existingUser?.estado ?: "ACTIVO") }
     var otrosDatos by remember(existingUser) { mutableStateOf(existingUser?.otrosDatos ?: "") }
 
-    val isCreate = existingUser == null
-    val canSubmit = nombre.isNotBlank() && email.isNotBlank() && (!isCreate || password.isNotBlank())
+    var crearDeptoNuevo by remember(existingUser) { mutableStateOf(false) }
+    var selectedDepto by remember(existingUser, departamentos) {
+        mutableStateOf(
+            departamentos.find { it.idDepartamento == existingUser?.idDepartamento }
+                ?: departamentos.firstOrNull()
+        )
+    }
+    var deptoMenuExpanded by remember { mutableStateOf(false) }
+    var nuevaTorre by remember { mutableStateOf("") }
+    var nuevoNumero by remember { mutableStateOf("") }
+
+    val deptoValido = if (!isSuperAdmin || isEditingSuper) {
+        true
+    } else if (crearDeptoNuevo) {
+        nuevaTorre.isNotBlank() && nuevoNumero.isNotBlank()
+    } else {
+        selectedDepto != null
+    }
+
+    val canSubmit = nombre.isNotBlank() && email.isNotBlank() && (!isCreate || password.isNotBlank()) && deptoValido
 
     AlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
@@ -421,6 +537,82 @@ private fun UserFormDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                if (isSuperAdmin && !isEditingSuper) {
+                    Text(text = "Rol en el departamento", style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ROLES_ASIGNABLES.forEach { option ->
+                            FilterChip(
+                                selected = rol == option,
+                                onClick = { rol = option },
+                                label = { Text(option) }
+                            )
+                        }
+                    }
+
+                    Text(text = "Torre y Departamento", style = MaterialTheme.typography.labelMedium)
+                    if (isCreate) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = !crearDeptoNuevo,
+                                onClick = { crearDeptoNuevo = false },
+                                label = { Text("Existente") }
+                            )
+                            FilterChip(
+                                selected = crearDeptoNuevo,
+                                onClick = { crearDeptoNuevo = true },
+                                label = { Text("Nueva Torre / Depto") }
+                            )
+                        }
+                    }
+
+                    if (crearDeptoNuevo && isCreate) {
+                        OutlinedTextField(
+                            value = nuevaTorre,
+                            onValueChange = { nuevaTorre = it },
+                            label = { Text("Torre (ej: Torre B)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = nuevoNumero,
+                            onValueChange = { nuevoNumero = it },
+                            label = { Text("N° Depto (ej: 101)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        Box {
+                            OutlinedButton(
+                                onClick = { deptoMenuExpanded = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = selectedDepto?.let { "${it.torre} - Depto ${it.numero}" }
+                                        ?: "Selecciona departamento",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                            }
+                            DropdownMenu(
+                                expanded = deptoMenuExpanded,
+                                onDismissRequest = { deptoMenuExpanded = false }
+                            ) {
+                                departamentos.forEach { depto ->
+                                    DropdownMenuItem(
+                                        text = { Text("${depto.torre} - Depto ${depto.numero}") },
+                                        onClick = {
+                                            selectedDepto = depto
+                                            deptoMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = otrosDatos,
                     onValueChange = { otrosDatos = it },
@@ -446,7 +638,19 @@ private fun UserFormDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(nombre, email, password, estado, otrosDatos) },
+                onClick = {
+                    onConfirm(
+                        nombre,
+                        email,
+                        password,
+                        rol,
+                        if (crearDeptoNuevo && isCreate) null else selectedDepto?.idDepartamento,
+                        if (crearDeptoNuevo && isCreate) nuevaTorre else null,
+                        if (crearDeptoNuevo && isCreate) nuevoNumero else null,
+                        estado,
+                        otrosDatos
+                    )
+                },
                 enabled = !isSaving && canSubmit
             ) {
                 if (isSaving) {

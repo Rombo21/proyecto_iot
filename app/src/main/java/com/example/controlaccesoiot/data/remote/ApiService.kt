@@ -4,9 +4,11 @@ import com.example.controlaccesoiot.data.model.AccionBarreraRequest
 import com.example.controlaccesoiot.data.model.AccionBarreraResponse
 import com.example.controlaccesoiot.data.model.ActualizarUsuarioRequest
 import com.example.controlaccesoiot.data.model.CambiarEstadoSensorRequest
+import com.example.controlaccesoiot.data.model.CrearDepartamentoRequest
 import com.example.controlaccesoiot.data.model.CrearSensorRequest
 import com.example.controlaccesoiot.data.model.CrearUsuarioRequest
 import com.example.controlaccesoiot.data.model.DeleteResponse
+import com.example.controlaccesoiot.data.model.Departamento
 import com.example.controlaccesoiot.data.model.EstadoBarreraResponse
 import com.example.controlaccesoiot.data.model.EventoAcceso
 import com.example.controlaccesoiot.data.model.HealthResponse
@@ -32,6 +34,12 @@ interface ApiService {
     @POST("auth/login")
     suspend fun login(@Body request: LoginRequest): Response<LoginResponse>
 
+    @GET("departamentos")
+    suspend fun getDepartamentos(): Response<List<Departamento>>
+
+    @POST("departamentos")
+    suspend fun crearDepartamento(@Body request: CrearDepartamentoRequest): Response<Departamento>
+
     @GET("departamentos/{idDepartamento}/barrera/estado")
     suspend fun getEstadoBarrera(
         @Path("idDepartamento") idDepartamento: Int
@@ -50,9 +58,9 @@ interface ApiService {
         @Query("resultado") resultado: String? = null
     ): Response<List<EventoAcceso>>
 
-    @GET("departamentos/{idDepartamento}/sensores")
+    @GET("sensores")
     suspend fun getSensores(
-        @Path("idDepartamento") idDepartamento: Int
+        @Query("id_departamento") idDepartamento: Int? = null
     ): Response<List<Sensor>>
 
     @POST("sensores")
@@ -64,9 +72,9 @@ interface ApiService {
         @Body request: CambiarEstadoSensorRequest
     ): Response<Sensor>
 
-    @GET("departamentos/{idDepartamento}/usuarios")
+    @GET("usuarios")
     suspend fun getUsuarios(
-        @Path("idDepartamento") idDepartamento: Int
+        @Query("id_departamento") idDepartamento: Int? = null
     ): Response<List<Usuario>>
 
     @POST("usuarios")

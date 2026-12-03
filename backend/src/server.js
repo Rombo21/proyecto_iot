@@ -5,7 +5,13 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 const pool = require('./db');
-const { JWT_SECRET, requireAuth, requireAdmin, requireSameDepartamento } = require('./authMiddleware');
+const {
+  JWT_SECRET,
+  requireAuth,
+  requireAdmin,
+  requireSuperAdmin,
+  requireSameDepartamento
+} = require('./authMiddleware');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -19,6 +25,12 @@ const VALID_SENSOR_STATES = new Set(['ACTIVO', 'INACTIVO', 'PERDIDO', 'BLOQUEADO
 const VALID_SENSOR_TYPES = new Set(['LLAVERO', 'TARJETA']);
 
 async function ensureSeedData() {
+  // Migración idempotente para soportar SUPER_ADMIN global en bases ya existentes
+  await pool.query('ALTER TABLE USUARIOS MODIFY COLUMN id_departamento INT NULL');
+  await pool.query(
+    "ALTER TABLE USUARIOS MODIFY COLUMN rol ENUM('SUPER_ADMIN', 'ADMIN', 'OPERADOR') NOT NULL DEFAULT 'OPERADOR'"
+  );
+
   const [depts] = await pool.query('SELECT id_departamento FROM DEPARTAMENTOS LIMIT 1');
   if (depts.length === 0) {
     await pool.query(
@@ -36,9 +48,15 @@ async function ensureSeedData() {
 
   const [users] = await pool.query('SELECT id_usuario FROM USUARIOS LIMIT 1');
   if (users.length === 0) {
+    const superHash = await bcrypt.hash('SuperAdmin123*', 10);
     const adminHash = await bcrypt.hash('Admin123*', 10);
     const operadorHash = await bcrypt.hash('Operador123*', 10);
 
+    await pool.query(
+      `INSERT INTO USUARIOS (id_departamento, nombre, email, password_hash, rol, estado, otros_datos)
+       VALUES (NULL, 'Super Administrador', 'superadmin@condominio.cl', ?, 'SUPER_ADMIN', 'ACTIVO', 'Administración General')`,
+      [superHash]
+    );
     const [adminRes] = await pool.query(
       `INSERT INTO USUARIOS (id_departamento, nombre, email, password_hash, rol, estado, otros_datos)
        VALUES (1, 'Administrador Depto 402', 'admin@condominio.cl', ?, 'ADMIN', 'ACTIVO', 'Depto 402')`,
@@ -56,6 +74,16 @@ async function ensureSeedData() {
         `INSERT INTO SENSORES (codigo_sensor, estado, id_departamento, id_usuario, tipo)
          VALUES ('A1B2C3D4', 'ACTIVO', 1, ?, 'TARJETA'), ('E5F60708', 'ACTIVO', 1, ?, 'LLAVERO')`,
         [adminRes.insertId, opRes.insertId]
+      );
+    }
+  } else {
+    const [superAdmins] = await pool.query("SELECT id_usuario FROM USUARIOS WHERE rol = 'SUPER_ADMIN' LIMIT 1");
+    if (superAdmins.length === 0) {
+      const superHash = await bcrypt.hash('SuperAdmin123*', 10);
+      await pool.query(
+        `INSERT INTO USUARIOS (id_departamento, nombre, email, password_hash, rol, estado, otros_datos)
+         VALUES (NULL, 'Super Administrador', 'superadmin@condominio.cl', ?, 'SUPER_ADMIN', 'ACTIVO', 'Administración General')`,
+        [superHash]
       );
     }
   }
@@ -82,7 +110,7 @@ app.post('/api/auth/login', async (req, res) => {
     const [rows] = await pool.query(
       `SELECT u.*, d.numero AS depto_numero, d.torre AS depto_torre, d.otros_datos AS depto_otros
        FROM USUARIOS u
-       INNER JOIN DEPARTAMENTOS d ON d.id_departamento = u.id_departamento
+       LEFT JOIN DEPARTAMENTOS d ON d.id_departamento = u.id_departamento
        WHERE u.email = ? LIMIT 1`,
       [String(email).trim().toLowerCase()]
     );
@@ -122,14 +150,82 @@ app.post('/api/auth/login', async (req, res) => {
         rol: user.rol,
         estado: user.estado,
         otros_datos: user.otros_datos,
-        departamento: {
-          id_departamento: user.id_departamento,
-          numero: user.depto_numero,
-          torre: user.depto_torre,
-          otros_datos: user.depto_otros
-        }
+        depto_numero: user.depto_numero,
+        depto_torre: user.depto_torre,
+        departamento: user.id_departamento
+          ? {
+              id_departamento: user.id_departamento,
+              numero: user.depto_numero,
+              torre: user.depto_torre,
+              otros_datos: user.depto_otros
+            }
+          : null
       }
     });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ==================== DEPARTAMENTOS ====================
+app.get('/api/departamentos', requireAuth, async (req, res) => {
+  try {
+    const isSuper = req.user.rol === 'SUPER_ADMIN';
+    let sql = `
+      SELECT d.id_departamento, d.numero, d.torre, d.otros_datos,
+             (SELECT u.nombre FROM USUARIOS u WHERE u.id_departamento = d.id_departamento AND u.rol = 'ADMIN' LIMIT 1) AS admin_nombre,
+             (SELECT COUNT(*) FROM USUARIOS u WHERE u.id_departamento = d.id_departamento) AS total_usuarios
+      FROM DEPARTAMENTOS d`;
+    const params = [];
+
+    if (!isSuper) {
+      sql += ' WHERE d.id_departamento = ?';
+      params.push(req.user.id_departamento);
+    }
+
+    sql += ' ORDER BY d.torre ASC, d.numero ASC';
+    const [rows] = await pool.query(sql, params);
+    return res.json(rows);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/departamentos', requireAuth, requireSuperAdmin, async (req, res) => {
+  try {
+    const { torre, numero, otros_datos = null } = req.body || {};
+    const torreNorm = String(torre || '').trim();
+    const numeroNorm = String(numero || '').trim();
+
+    if (!torreNorm || !numeroNorm) {
+      return res.status(400).json({ error: 'Torre y número de departamento son obligatorios' });
+    }
+
+    const [dup] = await pool.query(
+      'SELECT id_departamento FROM DEPARTAMENTOS WHERE LOWER(torre) = LOWER(?) AND LOWER(numero) = LOWER(?) LIMIT 1',
+      [torreNorm, numeroNorm]
+    );
+    if (dup.length > 0) {
+      return res.status(409).json({ error: `Ya existe ${torreNorm} - Depto ${numeroNorm}` });
+    }
+
+    const [result] = await pool.query(
+      'INSERT INTO DEPARTAMENTOS (numero, torre, otros_datos) VALUES (?, ?, ?)',
+      [numeroNorm, torreNorm, otros_datos ? String(otros_datos).trim() : null]
+    );
+
+    await pool.query(
+      "INSERT INTO ESTADO_BARRERA (id_departamento, estado_actual, comando_pendiente) VALUES (?, 'CERRADA', 'NINGUNO')",
+      [result.insertId]
+    );
+
+    const [created] = await pool.query(
+      `SELECT d.id_departamento, d.numero, d.torre, d.otros_datos,
+              NULL AS admin_nombre, 0 AS total_usuarios
+       FROM DEPARTAMENTOS d WHERE d.id_departamento = ?`,
+      [result.insertId]
+    );
+    return res.status(201).json(created[0]);
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -228,14 +324,43 @@ app.get('/api/departamentos/:idDepartamento/eventos', requireAuth, requireSameDe
   }
 });
 
-// ==================== SENSORES (SOLO ADMIN) ====================
+// ==================== SENSORES (ADMIN Y SUPER_ADMIN) ====================
+app.get('/api/sensores', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const isSuper = req.user.rol === 'SUPER_ADMIN';
+    const filterDept = isSuper && req.query.id_departamento ? Number(req.query.id_departamento) : null;
+
+    let sql = `
+      SELECT s.*, u.nombre AS usuario_nombre, d.numero AS depto_numero, d.torre AS depto_torre
+      FROM SENSORES s
+      LEFT JOIN USUARIOS u ON u.id_usuario = s.id_usuario
+      LEFT JOIN DEPARTAMENTOS d ON d.id_departamento = s.id_departamento`;
+    const params = [];
+
+    if (!isSuper) {
+      sql += ' WHERE s.id_departamento = ?';
+      params.push(req.user.id_departamento);
+    } else if (filterDept) {
+      sql += ' WHERE s.id_departamento = ?';
+      params.push(filterDept);
+    }
+
+    sql += ' ORDER BY s.id_sensor DESC';
+    const [rows] = await pool.query(sql, params);
+    return res.json(rows);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/departamentos/:idDepartamento/sensores', requireAuth, requireSameDepartamento, requireAdmin, async (req, res) => {
   try {
     const idDepartamento = Number(req.params.idDepartamento);
     const [rows] = await pool.query(
-      `SELECT s.*, u.nombre AS usuario_nombre
+      `SELECT s.*, u.nombre AS usuario_nombre, d.numero AS depto_numero, d.torre AS depto_torre
        FROM SENSORES s
        LEFT JOIN USUARIOS u ON u.id_usuario = s.id_usuario
+       LEFT JOIN DEPARTAMENTOS d ON d.id_departamento = s.id_departamento
        WHERE s.id_departamento = ?
        ORDER BY s.id_sensor DESC`,
       [idDepartamento]
@@ -248,12 +373,19 @@ app.get('/api/departamentos/:idDepartamento/sensores', requireAuth, requireSameD
 
 app.post('/api/sensores', requireAuth, requireAdmin, async (req, res) => {
   try {
+    const isSuper = req.user.rol === 'SUPER_ADMIN';
     const {
       codigo_sensor,
       tipo = 'TARJETA',
       estado = 'ACTIVO',
-      id_usuario = null
+      id_usuario = null,
+      id_departamento = null
     } = req.body || {};
+
+    const targetDeptId = isSuper ? Number(id_departamento || 0) : Number(req.user.id_departamento);
+    if (!targetDeptId) {
+      return res.status(400).json({ error: 'Debe seleccionar un departamento para el sensor' });
+    }
 
     const codigoNorm = String(codigo_sensor || '').trim().toUpperCase();
     const tipoNorm = String(tipo).toUpperCase();
@@ -273,13 +405,14 @@ app.post('/api/sensores', requireAuth, requireAdmin, async (req, res) => {
     const [result] = await pool.query(
       `INSERT INTO SENSORES (codigo_sensor, estado, id_departamento, id_usuario, tipo, fecha_baja)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [codigoNorm, estadoNorm, req.user.id_departamento, id_usuario || null, tipoNorm, fechaBaja]
+      [codigoNorm, estadoNorm, targetDeptId, id_usuario || null, tipoNorm, fechaBaja]
     );
 
     const [created] = await pool.query(
-      `SELECT s.*, u.nombre AS usuario_nombre
+      `SELECT s.*, u.nombre AS usuario_nombre, d.numero AS depto_numero, d.torre AS depto_torre
        FROM SENSORES s
        LEFT JOIN USUARIOS u ON u.id_usuario = s.id_usuario
+       LEFT JOIN DEPARTAMENTOS d ON d.id_departamento = s.id_departamento
        WHERE s.id_sensor = ?`,
       [result.insertId]
     );
@@ -294,6 +427,7 @@ app.post('/api/sensores', requireAuth, requireAdmin, async (req, res) => {
 
 app.patch('/api/sensores/:idSensor/estado', requireAuth, requireAdmin, async (req, res) => {
   try {
+    const isSuper = req.user.rol === 'SUPER_ADMIN';
     const idSensor = Number(req.params.idSensor);
     const estadoNorm = String((req.body && req.body.estado) || '').toUpperCase();
     if (!VALID_SENSOR_STATES.has(estadoNorm)) {
@@ -301,19 +435,23 @@ app.patch('/api/sensores/:idSensor/estado', requireAuth, requireAdmin, async (re
     }
 
     const fechaBaja = estadoNorm === 'ACTIVO' ? null : new Date();
-    const [result] = await pool.query(
-      'UPDATE SENSORES SET estado = ?, fecha_baja = ? WHERE id_sensor = ? AND id_departamento = ?',
-      [estadoNorm, fechaBaja, idSensor, req.user.id_departamento]
-    );
+    const sql = isSuper
+      ? 'UPDATE SENSORES SET estado = ?, fecha_baja = ? WHERE id_sensor = ?'
+      : 'UPDATE SENSORES SET estado = ?, fecha_baja = ? WHERE id_sensor = ? AND id_departamento = ?';
+    const params = isSuper
+      ? [estadoNorm, fechaBaja, idSensor]
+      : [estadoNorm, fechaBaja, idSensor, req.user.id_departamento];
 
+    const [result] = await pool.query(sql, params);
     if (result.affectedRows === 0) {
-      return res.status(404).json({ error: 'Sensor no encontrado en tu departamento' });
+      return res.status(404).json({ error: 'Sensor no encontrado' });
     }
 
     const [updated] = await pool.query(
-      `SELECT s.*, u.nombre AS usuario_nombre
+      `SELECT s.*, u.nombre AS usuario_nombre, d.numero AS depto_numero, d.torre AS depto_torre
        FROM SENSORES s
        LEFT JOIN USUARIOS u ON u.id_usuario = s.id_usuario
+       LEFT JOIN DEPARTAMENTOS d ON d.id_departamento = s.id_departamento
        WHERE s.id_sensor = ?`,
       [idSensor]
     );
@@ -323,15 +461,45 @@ app.patch('/api/sensores/:idSensor/estado', requireAuth, requireAdmin, async (re
   }
 });
 
-// ==================== USUARIOS (SOLO ADMIN) ====================
+// ==================== USUARIOS (ADMIN Y SUPER_ADMIN) ====================
+app.get('/api/usuarios', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const isSuper = req.user.rol === 'SUPER_ADMIN';
+    const filterDept = isSuper && req.query.id_departamento ? Number(req.query.id_departamento) : null;
+
+    let sql = `
+      SELECT u.id_usuario, u.id_departamento, u.nombre, u.email, u.rol, u.estado, u.otros_datos, u.creado_en,
+             d.numero AS depto_numero, d.torre AS depto_torre
+      FROM USUARIOS u
+      LEFT JOIN DEPARTAMENTOS d ON d.id_departamento = u.id_departamento`;
+    const params = [];
+
+    if (!isSuper) {
+      sql += ' WHERE u.id_departamento = ?';
+      params.push(req.user.id_departamento);
+    } else if (filterDept) {
+      sql += ' WHERE u.id_departamento = ?';
+      params.push(filterDept);
+    }
+
+    sql += ' ORDER BY u.id_departamento ASC, u.rol ASC, u.id_usuario ASC';
+    const [rows] = await pool.query(sql, params);
+    return res.json(rows);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/departamentos/:idDepartamento/usuarios', requireAuth, requireSameDepartamento, requireAdmin, async (req, res) => {
   try {
     const idDepartamento = Number(req.params.idDepartamento);
     const [rows] = await pool.query(
-      `SELECT id_usuario, id_departamento, nombre, email, rol, estado, otros_datos, creado_en
-       FROM USUARIOS
-       WHERE id_departamento = ?
-       ORDER BY rol ASC, id_usuario ASC`,
+      `SELECT u.id_usuario, u.id_departamento, u.nombre, u.email, u.rol, u.estado, u.otros_datos, u.creado_en,
+              d.numero AS depto_numero, d.torre AS depto_torre
+       FROM USUARIOS u
+       LEFT JOIN DEPARTAMENTOS d ON d.id_departamento = u.id_departamento
+       WHERE u.id_departamento = ?
+       ORDER BY u.rol ASC, u.id_usuario ASC`,
       [idDepartamento]
     );
     return res.json(rows);
@@ -342,17 +510,21 @@ app.get('/api/departamentos/:idDepartamento/usuarios', requireAuth, requireSameD
 
 app.post('/api/usuarios', requireAuth, requireAdmin, async (req, res) => {
   try {
+    const isSuper = req.user.rol === 'SUPER_ADMIN';
     const {
       nombre,
       email,
       password,
       rol = 'OPERADOR',
       estado = 'ACTIVO',
-      otros_datos = null
+      otros_datos = null,
+      id_departamento = null,
+      torre = null,
+      numero = null
     } = req.body || {};
 
-    const rolNorm = String(rol).toUpperCase();
-    const estadoNorm = String(estado).toUpperCase();
+    const rolNorm = isSuper ? String(rol || 'OPERADOR').toUpperCase() : 'OPERADOR';
+    const estadoNorm = String(estado || 'ACTIVO').toUpperCase();
 
     if (!nombre || !email || !password) {
       return res.status(400).json({ error: 'Nombre, email y contraseña son obligatorios' });
@@ -363,13 +535,51 @@ app.post('/api/usuarios', requireAuth, requireAdmin, async (req, res) => {
     if (!VALID_USER_STATES.has(estadoNorm)) {
       return res.status(400).json({ error: 'Estado de usuario inválido' });
     }
+
+    let targetDeptId = isSuper ? (id_departamento ? Number(id_departamento) : null) : Number(req.user.id_departamento);
+
+    // Si SUPER_ADMIN envía torre y número directamente, busca o crea el departamento
+    if (isSuper && !targetDeptId && torre && numero) {
+      const torreNorm = String(torre).trim();
+      const numeroNorm = String(numero).trim();
+      const [found] = await pool.query(
+        'SELECT id_departamento FROM DEPARTAMENTOS WHERE LOWER(torre) = LOWER(?) AND LOWER(numero) = LOWER(?) LIMIT 1',
+        [torreNorm, numeroNorm]
+      );
+      if (found.length > 0) {
+        targetDeptId = found[0].id_departamento;
+      } else {
+        const [deptRes] = await pool.query(
+          'INSERT INTO DEPARTAMENTOS (numero, torre) VALUES (?, ?)',
+          [numeroNorm, torreNorm]
+        );
+        targetDeptId = deptRes.insertId;
+        await pool.query(
+          "INSERT INTO ESTADO_BARRERA (id_departamento, estado_actual, comando_pendiente) VALUES (?, 'CERRADA', 'NINGUNO')",
+          [targetDeptId]
+        );
+      }
+    }
+
+    if (!targetDeptId) {
+      return res.status(400).json({ error: 'Debe asignar una Torre y Departamento al usuario' });
+    }
+
+    const [deptCheck] = await pool.query(
+      'SELECT id_departamento FROM DEPARTAMENTOS WHERE id_departamento = ? LIMIT 1',
+      [targetDeptId]
+    );
+    if (deptCheck.length === 0) {
+      return res.status(404).json({ error: 'El departamento seleccionado no existe' });
+    }
+
     if (rolNorm === 'ADMIN') {
       const [admins] = await pool.query(
         "SELECT id_usuario FROM USUARIOS WHERE id_departamento = ? AND rol = 'ADMIN'",
-        [req.user.id_departamento]
+        [targetDeptId]
       );
       if (admins.length > 0) {
-        return res.status(400).json({ error: 'Solo puede existir un usuario ADMIN por departamento' });
+        return res.status(400).json({ error: 'Este departamento ya tiene un usuario ADMIN asignado' });
       }
     }
 
@@ -377,11 +587,15 @@ app.post('/api/usuarios', requireAuth, requireAdmin, async (req, res) => {
     const [result] = await pool.query(
       `INSERT INTO USUARIOS (id_departamento, nombre, email, password_hash, rol, estado, otros_datos)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [req.user.id_departamento, String(nombre).trim(), String(email).trim().toLowerCase(), passwordHash, rolNorm, estadoNorm, otros_datos]
+      [targetDeptId, String(nombre).trim(), String(email).trim().toLowerCase(), passwordHash, rolNorm, estadoNorm, otros_datos]
     );
 
     const [created] = await pool.query(
-      'SELECT id_usuario, id_departamento, nombre, email, rol, estado, otros_datos, creado_en FROM USUARIOS WHERE id_usuario = ?',
+      `SELECT u.id_usuario, u.id_departamento, u.nombre, u.email, u.rol, u.estado, u.otros_datos, u.creado_en,
+              d.numero AS depto_numero, d.torre AS depto_torre
+       FROM USUARIOS u
+       LEFT JOIN DEPARTAMENTOS d ON d.id_departamento = u.id_departamento
+       WHERE u.id_usuario = ?`,
       [result.insertId]
     );
     return res.status(201).json(created[0]);
@@ -395,42 +609,79 @@ app.post('/api/usuarios', requireAuth, requireAdmin, async (req, res) => {
 
 app.put('/api/usuarios/:idUsuario', requireAuth, requireAdmin, async (req, res) => {
   try {
+    const isSuper = req.user.rol === 'SUPER_ADMIN';
     const idUsuario = Number(req.params.idUsuario);
-    const { nombre, email, password, estado, otros_datos } = req.body || {};
+    const { nombre, email, password, estado, otros_datos, rol, id_departamento } = req.body || {};
 
-    const [existingRows] = await pool.query(
-      'SELECT * FROM USUARIOS WHERE id_usuario = ? AND id_departamento = ?',
-      [idUsuario, req.user.id_departamento]
-    );
+    const sqlFetch = isSuper
+      ? 'SELECT * FROM USUARIOS WHERE id_usuario = ?'
+      : 'SELECT * FROM USUARIOS WHERE id_usuario = ? AND id_departamento = ?';
+    const paramsFetch = isSuper ? [idUsuario] : [idUsuario, req.user.id_departamento];
+
+    const [existingRows] = await pool.query(sqlFetch, paramsFetch);
     if (existingRows.length === 0) {
-      return res.status(404).json({ error: 'Usuario no encontrado en tu departamento' });
+      return res.status(404).json({ error: 'Usuario no encontrado' });
     }
     const existing = existingRows[0];
+
+    if (!isSuper && existing.rol === 'SUPER_ADMIN') {
+      return res.status(403).json({ error: 'No puedes modificar a un Super Administrador' });
+    }
 
     const estadoNorm = estado ? String(estado).toUpperCase() : existing.estado;
     if (!VALID_USER_STATES.has(estadoNorm)) {
       return res.status(400).json({ error: 'Estado inválido' });
     }
 
+    let nextRol = existing.rol;
+    let nextDept = existing.id_departamento;
+
+    if (isSuper && existing.rol !== 'SUPER_ADMIN') {
+      if (rol) {
+        const requestedRol = String(rol).toUpperCase();
+        if (!['ADMIN', 'OPERADOR'].includes(requestedRol)) {
+          return res.status(400).json({ error: 'Rol inválido (ADMIN u OPERADOR)' });
+        }
+        nextRol = requestedRol;
+      }
+      if (id_departamento !== undefined && id_departamento !== null) {
+        nextDept = Number(id_departamento);
+      }
+      if (nextRol === 'ADMIN') {
+        const [admins] = await pool.query(
+          "SELECT id_usuario FROM USUARIOS WHERE id_departamento = ? AND rol = 'ADMIN' AND id_usuario <> ?",
+          [nextDept, idUsuario]
+        );
+        if (admins.length > 0) {
+          return res.status(400).json({ error: 'El departamento destino ya tiene un ADMIN asignado' });
+        }
+      }
+    }
+
     const newHash = password ? await bcrypt.hash(String(password), 10) : existing.password_hash;
 
     await pool.query(
       `UPDATE USUARIOS
-       SET nombre = ?, email = ?, password_hash = ?, estado = ?, otros_datos = ?
-       WHERE id_usuario = ? AND id_departamento = ?`,
+       SET id_departamento = ?, nombre = ?, email = ?, password_hash = ?, rol = ?, estado = ?, otros_datos = ?
+       WHERE id_usuario = ?`,
       [
+        nextDept,
         nombre ? String(nombre).trim() : existing.nombre,
         email ? String(email).trim().toLowerCase() : existing.email,
         newHash,
+        nextRol,
         estadoNorm,
         otros_datos !== undefined ? otros_datos : existing.otros_datos,
-        idUsuario,
-        req.user.id_departamento
+        idUsuario
       ]
     );
 
     const [updated] = await pool.query(
-      'SELECT id_usuario, id_departamento, nombre, email, rol, estado, otros_datos, creado_en FROM USUARIOS WHERE id_usuario = ?',
+      `SELECT u.id_usuario, u.id_departamento, u.nombre, u.email, u.rol, u.estado, u.otros_datos, u.creado_en,
+              d.numero AS depto_numero, d.torre AS depto_torre
+       FROM USUARIOS u
+       LEFT JOIN DEPARTAMENTOS d ON d.id_departamento = u.id_departamento
+       WHERE u.id_usuario = ?`,
       [idUsuario]
     );
     return res.json(updated[0]);
@@ -444,20 +695,26 @@ app.put('/api/usuarios/:idUsuario', requireAuth, requireAdmin, async (req, res) 
 
 app.delete('/api/usuarios/:idUsuario', requireAuth, requireAdmin, async (req, res) => {
   try {
+    const isSuper = req.user.rol === 'SUPER_ADMIN';
     const idUsuario = Number(req.params.idUsuario);
     if (idUsuario === req.user.id_usuario) {
-      return res.status(400).json({ error: 'No puedes eliminar tu propio usuario administrador' });
+      return res.status(400).json({ error: 'No puedes eliminar tu propio usuario' });
     }
 
-    const [rows] = await pool.query(
-      'SELECT rol FROM USUARIOS WHERE id_usuario = ? AND id_departamento = ?',
-      [idUsuario, req.user.id_departamento]
-    );
+    const sqlFetch = isSuper
+      ? 'SELECT rol FROM USUARIOS WHERE id_usuario = ?'
+      : 'SELECT rol FROM USUARIOS WHERE id_usuario = ? AND id_departamento = ?';
+    const paramsFetch = isSuper ? [idUsuario] : [idUsuario, req.user.id_departamento];
+
+    const [rows] = await pool.query(sqlFetch, paramsFetch);
     if (rows.length === 0) {
-      return res.status(404).json({ error: 'Usuario no encontrado en tu departamento' });
+      return res.status(404).json({ error: 'Usuario no encontrado' });
     }
-    if (rows[0].rol === 'ADMIN') {
-      return res.status(400).json({ error: 'No se puede eliminar al administrador del departamento' });
+    if (rows[0].rol === 'SUPER_ADMIN') {
+      return res.status(403).json({ error: 'No se puede eliminar al Super Administrador' });
+    }
+    if (!isSuper && rows[0].rol === 'ADMIN') {
+      return res.status(403).json({ error: 'Solo el Super Administrador puede eliminar al administrador del departamento' });
     }
 
     await pool.query('DELETE FROM USUARIOS WHERE id_usuario = ?', [idUsuario]);

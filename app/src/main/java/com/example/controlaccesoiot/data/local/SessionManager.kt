@@ -17,12 +17,12 @@ class SessionManager(context: Context) {
         prefs.edit().apply {
             putString(KEY_TOKEN, login.token)
             putInt(KEY_USER_ID, u.idUsuario)
-            putInt(KEY_DEPT_ID, u.idDepartamento)
+            putInt(KEY_DEPT_ID, u.idDepartamento ?: -1)
             putString(KEY_NAME, u.nombre)
             putString(KEY_EMAIL, u.email)
             putString(KEY_ROLE, u.rol)
-            putString(KEY_DEPT_NUM, u.departamento?.numero ?: "")
-            putString(KEY_DEPT_TOWER, u.departamento?.torre ?: "")
+            putString(KEY_DEPT_NUM, u.departamento?.numero ?: u.deptoNumero ?: "")
+            putString(KEY_DEPT_TOWER, u.departamento?.torre ?: u.deptoTorre ?: "")
             apply()
         }
     }
@@ -40,6 +40,7 @@ class SessionManager(context: Context) {
     fun getUserRole(): String = prefs.getString(KEY_ROLE, "") ?: ""
 
     fun getDepartamentoLabel(): String {
+        if (isSuperAdmin()) return "Administración General"
         val torre = prefs.getString(KEY_DEPT_TOWER, "") ?: ""
         val numero = prefs.getString(KEY_DEPT_NUM, "") ?: ""
         return listOf(torre, if (numero.isNotBlank()) "Depto $numero" else "")
@@ -47,7 +48,11 @@ class SessionManager(context: Context) {
             .joinToString(" - ")
     }
 
+    fun isSuperAdmin(): Boolean = getUserRole().equals("SUPER_ADMIN", ignoreCase = true)
+
     fun isAdmin(): Boolean = getUserRole().equals("ADMIN", ignoreCase = true)
+
+    fun isAnyAdmin(): Boolean = isAdmin() || isSuperAdmin()
 
     fun isLoggedIn(): Boolean = !getToken().isNullOrBlank() && getUserId() > 0
 

@@ -21,6 +21,10 @@ Sistema integral de **Control de Acceso IoT para Condominio**, compuesto por una
 Diseñar e implementar una solución IoT completa para gestionar el acceso de un condominio mediante tarjetas y llaveros **RFID (13.56 MHz)**, validando sus identificadores (`UID/MAC`) en tiempo real contra una base de datos alojada en **AWS**, con supervisión, control remoto de barrera y administración de usuarios y sensores desde una aplicación móvil Android ejecutada en un **smartphone físico**.
 
 ### Roles y Reglas de Negocio
+- **Super Administrador (`SUPER_ADMIN`) — Administración General del Condominio:**
+  - Crear y listar **Torres y Departamentos** (`DEPARTAMENTOS`).
+  - Crear los administradores (`ADMIN`) de cada departamento y los operadores (`OPERADOR`), asignándoles **Torre y Departamento** al crear o editar.
+  - Supervisar y gestionar sensores, usuarios, barrera e historial de cualquier departamento del condominio.
 - **Múltiples usuarios por departamento:** cada departamento puede tener varios residentes y cada usuario puede tener uno o más sensores RFID asociados.
 - **Administrador (`ADMIN`) — exactamente 1 por departamento:**
   - Registrar nuevos sensores RFID (UID/MAC, tipo `TARJETA`/`LLAVERO`, estado inicial y usuario asignado).
@@ -147,8 +151,9 @@ Ver detalle completo de cableado, alimentación externa 5V y librerías en [node
 2. Esperar el **Gradle Sync** y compilar con `Build > Make Project` (`Ctrl + F9`).
 3. Conectar un **smartphone físico** con *Depuración USB* activa y ejecutar `Run ▶`.
 4. Cuentas semilla disponibles para pruebas:
-   - **Administrador:** `admin@condominio.cl` / `Admin123*`
-   - **Operador:** `operador@condominio.cl` / `Operador123*`
+   - **Super Administrador:** `superadmin@condominio.cl` / `SuperAdmin123*`
+   - **Administrador (Torre A - Depto 402):** `admin@condominio.cl` / `Admin123*`
+   - **Operador (Torre A - Depto 402):** `operador@condominio.cl` / `Operador123*`
 
 ### B. Cargar el firmware al NodeMCU V3
 1. Seguir los pasos de [nodemcu/README.md](./nodemcu/README.md) para configurar placa ESP8266 y librerías (`MFRC522`, `Adafruit NeoPixel`, `ArduinoJson`).

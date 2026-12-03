@@ -6,8 +6,10 @@ import com.example.controlaccesoiot.data.model.AccionBarreraResponse
 import com.example.controlaccesoiot.data.model.ActualizarUsuarioRequest
 import com.example.controlaccesoiot.data.model.ApiErrorResponse
 import com.example.controlaccesoiot.data.model.CambiarEstadoSensorRequest
+import com.example.controlaccesoiot.data.model.CrearDepartamentoRequest
 import com.example.controlaccesoiot.data.model.CrearSensorRequest
 import com.example.controlaccesoiot.data.model.CrearUsuarioRequest
+import com.example.controlaccesoiot.data.model.Departamento
 import com.example.controlaccesoiot.data.model.EstadoBarreraResponse
 import com.example.controlaccesoiot.data.model.EventoAcceso
 import com.example.controlaccesoiot.data.model.HealthResponse
@@ -25,6 +27,12 @@ class AccesoRepository(
 ) {
     private val gson = Gson()
 
+    private fun resolveDeptId(explicitId: Int?): Int {
+        return explicitId?.takeIf { it > 0 }
+            ?: sessionManager.getDepartamentoId().takeIf { it > 0 }
+            ?: 1
+    }
+
     suspend fun checkHealth(): Result<HealthResponse> = safeCall { api.checkHealth() }
 
     suspend fun login(email: String, password: String): Result<LoginResponse> {
@@ -33,36 +41,58 @@ class AccesoRepository(
         return result
     }
 
-    suspend fun getEstadoBarrera(): Result<EstadoBarreraResponse> =
-        safeCall { api.getEstadoBarrera(sessionManager.getDepartamentoId()) }
+    suspend fun getDepartamentos(): Result<List<Departamento>> =
+        safeCall { api.getDepartamentos() }
 
-    suspend fun ejecutarAccionBarrera(accion: String): Result<AccionBarreraResponse> =
+    suspend fun crearDepartamento(
+        torre: String,
+        numero: String,
+        otrosDatos: String? = null
+    ): Result<Departamento> =
+        safeCall { api.crearDepartamento(CrearDepartamentoRequest(torre, numero, otrosDatos)) }
+
+    suspend fun getEstadoBarrera(idDepartamento: Int? = null): Result<EstadoBarreraResponse> =
+        safeCall { api.getEstadoBarrera(resolveDeptId(idDepartamento)) }
+
+    suspend fun ejecutarAccionBarrera(
+        accion: String,
+        idDepartamento: Int? = null
+    ): Result<AccionBarreraResponse> =
         safeCall {
             api.ejecutarAccionBarrera(
-                sessionManager.getDepartamentoId(),
+                resolveDeptId(idDepartamento),
                 AccionBarreraRequest(accion)
             )
         }
 
-    suspend fun getEventos(limit: Int = 50, resultado: String? = null): Result<List<EventoAcceso>> =
-        safeCall { api.getEventos(sessionManager.getDepartamentoId(), limit, resultado) }
+    suspend fun getEventos(
+        limit: Int = 50,
+        resultado: String? = null,
+        idDepartamento: Int? = null
+    ): Result<List<EventoAcceso>> =
+        safeCall { api.getEventos(resolveDeptId(idDepartamento), limit, resultado) }
 
-    suspend fun getSensores(): Result<List<Sensor>> =
-        safeCall { api.getSensores(sessionManager.getDepartamentoId()) }
+    suspend fun getSensores(idDepartamento: Int? = null): Result<List<Sensor>> =
+        safeCall { api.getSensores(idDepartamento) }
 
     suspend fun crearSensor(
         codigoSensor: String,
         tipo: String,
         estado: String,
-        idUsuario: Int?
+        idUsuario: Int?,
+        idDepartamento: Int? = null
     ): Result<Sensor> =
-        safeCall { api.crearSensor(CrearSensorRequest(codigoSensor, tipo, estado, idUsuario)) }
+        safeCall {
+            api.crearSensor(
+                CrearSensorRequest(codigoSensor, tipo, estado, idUsuario, idDepartamento)
+            )
+        }
 
     suspend fun cambiarEstadoSensor(idSensor: Int, estado: String): Result<Sensor> =
         safeCall { api.cambiarEstadoSensor(idSensor, CambiarEstadoSensorRequest(estado)) }
 
-    suspend fun getUsuarios(): Result<List<Usuario>> =
-        safeCall { api.getUsuarios(sessionManager.getDepartamentoId()) }
+    suspend fun getUsuarios(idDepartamento: Int? = null): Result<List<Usuario>> =
+        safeCall { api.getUsuarios(idDepartamento) }
 
     suspend fun crearUsuario(
         nombre: String,
@@ -70,9 +100,26 @@ class AccesoRepository(
         password: String,
         rol: String = "OPERADOR",
         estado: String = "ACTIVO",
-        otrosDatos: String? = null
+        otrosDatos: String? = null,
+        idDepartamento: Int? = null,
+        torre: String? = null,
+        numero: String? = null
     ): Result<Usuario> =
-        safeCall { api.crearUsuario(CrearUsuarioRequest(nombre, email, password, rol, estado, otrosDatos)) }
+        safeCall {
+            api.crearUsuario(
+                CrearUsuarioRequest(
+                    nombre = nombre,
+                    email = email,
+                    password = password,
+                    rol = rol,
+                    estado = estado,
+                    otrosDatos = otrosDatos,
+                    idDepartamento = idDepartamento,
+                    torre = torre,
+                    numero = numero
+                )
+            )
+        }
 
     suspend fun actualizarUsuario(
         idUsuario: Int,
@@ -80,12 +127,22 @@ class AccesoRepository(
         email: String?,
         password: String?,
         estado: String?,
-        otrosDatos: String?
+        otrosDatos: String?,
+        rol: String? = null,
+        idDepartamento: Int? = null
     ): Result<Usuario> =
         safeCall {
             api.actualizarUsuario(
                 idUsuario,
-                ActualizarUsuarioRequest(nombre, email, password, estado, otrosDatos)
+                ActualizarUsuarioRequest(
+                    nombre = nombre,
+                    email = email,
+                    password = password,
+                    estado = estado,
+                    otrosDatos = otrosDatos,
+                    rol = rol,
+                    idDepartamento = idDepartamento
+                )
             )
         }
 

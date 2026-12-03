@@ -56,6 +56,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.controlaccesoiot.data.model.EventoAcceso
+import com.example.controlaccesoiot.ui.components.DepartamentoSelector
 import com.example.controlaccesoiot.ui.components.StatusBadge
 import com.example.controlaccesoiot.ui.components.StatusMessageBanner
 import com.example.controlaccesoiot.ui.theme.AppTheme
@@ -91,6 +92,15 @@ fun HomeScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (viewModel.isSuperAdmin && uiState.departamentos.isNotEmpty()) {
+            DepartamentoSelector(
+                departamentos = uiState.departamentos,
+                selectedId = uiState.selectedDepartamentoId,
+                onSelect = { viewModel.selectDepartamento(it.idDepartamento) },
+                labelPrefix = "Monitoreando"
+            )
+        }
+
         if (uiState.feedbackMessage != null) {
             StatusMessageBanner(
                 text = uiState.feedbackMessage!!,
