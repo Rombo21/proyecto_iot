@@ -70,7 +70,7 @@ class HomeViewModel(
             _uiState.update { it.copy(errorMessage = null) }
         }
 
-        if (isSuperAdmin && _uiState.value.departamentos.isEmpty()) {
+        if (isSuperAdmin && (!silent || _uiState.value.departamentos.isEmpty())) {
             loadDepartamentosIfNeeded()
         }
 

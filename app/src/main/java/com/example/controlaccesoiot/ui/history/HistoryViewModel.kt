@@ -40,7 +40,7 @@ class HistoryViewModel(
                 )
             }
 
-            if (isSuperAdmin && (_uiState.value.departamentos.isEmpty() || isPullRefresh)) {
+            if (isSuperAdmin) {
                 repository.getDepartamentos().onSuccess { deptos ->
                     _uiState.update { state ->
                         val nextId = state.selectedDepartamentoId
