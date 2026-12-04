@@ -20,8 +20,8 @@
 #include <ArduinoJson.h>
 
 // ==================== CONFIGURACIÓN WIFI Y SERVIDOR ====================
-const char* WIFI_SSID     = "Infinix HOT 60i 5G";
-const char* WIFI_PASSWORD = "Ejrs2003";
+const char* WIFI_SSID     = "test";
+const char* WIFI_PASSWORD = "EJRS2003";
 
 const char* API_BASE_URL  = "http://100.25.78.180:3000/api/iot";
 const int   ID_DEPARTAMENTO = 1;
