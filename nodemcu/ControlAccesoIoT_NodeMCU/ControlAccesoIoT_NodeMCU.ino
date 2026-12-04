@@ -291,14 +291,26 @@ void setup() {
   aroLed.clear();
   aroLed.show();
 
-  // 2. Inicializar Servo en posición cerrada
-  barreraServo.attach(SERVO_PIN);
+  // 2. Inicializar Servo y hacer breve barrido de prueba al arrancar
+  barreraServo.attach(SERVO_PIN, 500, 2400);
+  barreraServo.write(45);
+  delay(400);
   moverBarrera(false);
+  delay(300);
 
-  // 3. Inicializar SPI y Lector RFID MFRC522
+  // 3. Inicializar SPI y Lector RFID MFRC522 con diagnóstico
   SPI.begin();
   mfrc522.PCD_Init();
-  Serial.println("[RFID] MFRC522 listo. Acerca una tarjeta/llavero para ver su UID.");
+  delay(50);
+  mfrc522.PCD_SetAntennaGain(mfrc522.RxGain_max);
+
+  byte rfidVersion = mfrc522.PCD_ReadRegister(MFRC522::VersionReg);
+  Serial.printf("[RFID] VersionReg = 0x%02X ", rfidVersion);
+  if (rfidVersion == 0x00 || rfidVersion == 0xFF) {
+    Serial.println("(NO DETECTADO: revisa pines SPI D5/D6/D7/D2/D0 y alimentación 3.3V)");
+  } else {
+    Serial.println("(OK! MFRC522 detectado. Acerca una tarjeta/llavero para leer su UID)");
+  }
 
   // 4. Conectar WiFi y sincronizar estado inicial con AWS
   conectarWiFi();
