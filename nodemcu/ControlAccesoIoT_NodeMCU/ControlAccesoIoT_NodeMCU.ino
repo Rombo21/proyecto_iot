@@ -125,22 +125,64 @@ void cerrarBarreraYReposo() {
 }
 
 // ==================== COMUNICACIÓN CON AWS ====================
+void escanearRedes24GHz() {
+  Serial.println("[WIFI] Escaneando redes 2.4 GHz visibles...");
+  int n = WiFi.scanNetworks();
+  if (n <= 0) {
+    Serial.println("[WIFI] No se detectó ninguna red 2.4 GHz.");
+    return;
+  }
+  bool encontrada = false;
+  for (int i = 0; i < n; i++) {
+    String ssid = WiFi.SSID(i);
+    if (ssid == WIFI_SSID) encontrada = true;
+    Serial.printf("  - %s (RSSI: %d dBm, ch: %d, enc: %d)\n",
+                  ssid.c_str(), WiFi.RSSI(i), WiFi.channel(i), (int)WiFi.encryptionType(i));
+  }
+  if (!encontrada) {
+    Serial.printf("[ALERTA] La red '%s' NO aparece en 2.4 GHz! Revisa que el Hotspot esté en banda 2.4 GHz.\n", WIFI_SSID);
+  }
+  WiFi.scanDelete();
+}
+
 void conectarWiFi() {
   if (WiFi.status() == WL_CONNECTED) return;
 
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+  WiFi.setAutoReconnect(true);
+  WiFi.disconnect();
+  delay(200);
+
+  escanearRedes24GHz();
+
   Serial.print("Conectando a WiFi ");
   Serial.println(WIFI_SSID);
-  WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
-  // Parpadeo ámbar mientras conecta
+  // Parpadeo ámbar suave mientras conecta (con timeout de diagnóstico cada 15s)
   bool toggle = false;
+  int intentos = 0;
   while (WiFi.status() != WL_CONNECTED) {
-    if (toggle) setAroColor(255, 140, 0, 50);
+    if (toggle) setAroColor(255, 140, 0, 25);
     else setAroColor(0, 0, 0, 0);
     toggle = !toggle;
-    delay(350);
+    delay(400);
     Serial.print(".");
+    intentos++;
+
+    if (intentos % 25 == 0) {
+      Serial.printf("\n[WIFI] Aún sin conectar (status=%d). Verifica contraseña '%s' y seguridad WPA2 (no WPA3).\n",
+                    (int)WiFi.status(), WIFI_PASSWORD);
+      if (intentos >= 50) {
+        intentos = 0;
+        WiFi.disconnect();
+        delay(200);
+        escanearRedes24GHz();
+        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+      }
+    }
   }
 
   Serial.println();
