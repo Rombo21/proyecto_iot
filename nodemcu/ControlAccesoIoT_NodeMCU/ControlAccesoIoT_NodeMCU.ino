@@ -20,8 +20,8 @@
 #include <ArduinoJson.h>
 
 // ==================== CONFIGURACIÓN WIFI Y SERVIDOR ====================
-const char* WIFI_SSID     = "test";
-const char* WIFI_PASSWORD = "EJRS2003";
+const char* WIFI_SSID     = "J3tbl4k";
+const char* WIFI_PASSWORD = "qwerty123";
 
 const char* API_BASE_URL  = "http://100.25.78.180:3000/api/iot";
 const int   ID_DEPARTAMENTO = 1;
